@@ -921,11 +921,20 @@ function App() {
       try {
         const processedRequest = processRequest(activeTab.request, overrides);
         let url = processedRequest.url;
-        const queryParams = parseKeyValuePairs(processedRequest.queryParams);
-        const urlSearchParams = new URLSearchParams(url.split('?')[1] || '');
-        Object.entries(queryParams).forEach(([key, value]) => {
-          urlSearchParams.set(key, value);
-        });
+const queryParams = parseKeyValuePairs(processedRequest.queryParams);
+const urlSearchParams = new URLSearchParams(url.split('?')[1] || '');
+
+// 🔥 НОВОЕ: Подстановка Path Variables (:var) из таблицы Params
+const pathVariables = processedRequest.queryParams.filter(p => p.enabled && p.key);
+pathVariables.forEach(({ key, value }) => {
+  const placeholder = `:${key}`;
+  if (url.includes(placeholder)) {
+    url = url.replace(new RegExp(placeholder, 'g'), encodeURIComponent(value));
+  } else {
+    // Если это не Path Variable, добавляем как обычный Query Param
+    urlSearchParams.set(key, value);
+  }
+});
         const headers = parseKeyValuePairs(processedRequest.headers);
 
         if (processedRequest.auth) {

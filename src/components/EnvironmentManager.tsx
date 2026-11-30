@@ -285,8 +285,7 @@ export const EnvironmentManager: React.FC<EnvironmentManagerProps> = ({
         return [...currentList, { ...newEnv, name: finalName }];
       }
       return currentList;
-    },
-    []
+    }, []
   );
 
   const handleConflictAction = useCallback(
@@ -351,6 +350,45 @@ export const EnvironmentManager: React.FC<EnvironmentManagerProps> = ({
         return;
       }
 
+      // ✅ ПРОВЕРКА РОДНОГО ФОРМАТА SV-POST
+      if (data.type === 'sv-post-environments' && Array.isArray(data.environments)) {
+        const importedEnvs: Environment[] = data.environments;
+        const importedGlobals: KeyValuePair[] = data.globalVariables || [];
+
+        // Мерджим окружения по именам
+        let currentEnvs = [...envList];
+        importedEnvs.forEach((newEnv) => {
+          const idx = currentEnvs.findIndex(e => e.name.trim().toLowerCase() === newEnv.name.trim().toLowerCase());
+          if (idx >= 0) {
+            currentEnvs[idx] = { ...newEnv, id: currentEnvs[idx].id }; // Сохраняем старый ID для целостности
+          } else {
+            currentEnvs.push(newEnv);
+          }
+        });
+
+        // Мерджим глобалки
+        let currentGlobals = [...globals];
+        if (importedGlobals.length > 0) {
+           importedGlobals.forEach((newVar) => {
+             const idx = currentGlobals.findIndex(g => g.key === newVar.key);
+             if (idx >= 0) currentGlobals[idx] = newVar;
+             else currentGlobals.push(newVar);
+           });
+        }
+
+        setEnvList(currentEnvs);
+        setGlobals(currentGlobals);
+        setHasUnsavedChanges(true);
+
+        // Сохраняем в БД
+        await onSave(currentEnvs, currentGlobals);
+
+        showNotification('success', `Импортировано окружений: ${importedEnvs.length}`);
+        setIsImporting(false);
+        return;
+      }
+
+      // ✅ ПРОВЕРКА ФОРМАТА POSTMAN
       const fileType = detectPostmanFileType(data);
 
       if (fileType === 'environment') {
@@ -389,7 +427,7 @@ export const EnvironmentManager: React.FC<EnvironmentManagerProps> = ({
       } else {
         showNotification(
           'error',
-          'Неподдерживаемый формат файла. Ожидается Postman Environment или Globals.'
+          'Неподдерживаемый формат файла. Ожидается Postman Environment, Globals или SV-Post export.'
         );
       }
     } catch (err: any) {

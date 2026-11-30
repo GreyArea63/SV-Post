@@ -480,10 +480,23 @@ export const CollectionRunner: React.FC<CollectionRunnerProps> = ({
             };
 
             let url = processedReq.url;
-            const queryParams = parseKeyValuePairs(processedReq.queryParams);
-            if (Object.keys(queryParams).length > 0) {
-              url += (url.includes('?') ? '&' : '?') + new URLSearchParams(queryParams).toString();
-            }
+const queryParams = parseKeyValuePairs(processedReq.queryParams);
+const urlSearchParams = new URLSearchParams(url.split('?')[1] || '');
+
+// 🔥 Подстановка Path Variables (:var)
+const pathVariables = processedReq.queryParams.filter((p: any) => p.enabled && p.key);
+pathVariables.forEach(({ key, value }: any) => {
+  const placeholder = `:${key}`;
+  if (url.includes(placeholder)) {
+    url = url.replace(new RegExp(placeholder, 'g'), encodeURIComponent(value));
+  } else {
+    urlSearchParams.set(key, value);
+  }
+});
+
+const queryString = urlSearchParams.toString();
+const baseUrl = url.split('?')[0];
+url = queryString ? `${baseUrl}?${queryString}` : baseUrl;
 
             const headers = parseKeyValuePairs(processedReq.headers);
 
@@ -729,11 +742,24 @@ export const CollectionRunner: React.FC<CollectionRunnerProps> = ({
                 },
               };
               const errorHeaders = parseKeyValuePairs(processedReqForError.headers);
-              let errorUrl = processedReqForError.url;
-              const errorQP = parseKeyValuePairs(processedReqForError.queryParams);
-              if (Object.keys(errorQP).length > 0) {
-                errorUrl += (errorUrl.includes('?') ? '&' : '?') + new URLSearchParams(errorQP).toString();
-              }
+let errorUrl = processedReqForError.url;
+const errorQP = parseKeyValuePairs(processedReqForError.queryParams);
+const errorSearchParams = new URLSearchParams(errorUrl.split('?')[1] || '');
+
+// 🔥 Подстановка Path Variables для ошибки
+const errorPathVars = processedReqForError.queryParams.filter((p: any) => p.enabled && p.key);
+errorPathVars.forEach(({ key, value }: any) => {
+  const placeholder = `:${key}`;
+  if (errorUrl.includes(placeholder)) {
+    errorUrl = errorUrl.replace(new RegExp(placeholder, 'g'), encodeURIComponent(value));
+  } else {
+    errorSearchParams.set(key, value);
+  }
+});
+
+const errorQueryString = errorSearchParams.toString();
+const errorBaseUrl = errorUrl.split('?')[0];
+errorUrl = errorQueryString ? `${errorBaseUrl}?${errorQueryString}` : errorBaseUrl;
 
               const actualAuth = (err.config?.headers?.Authorization || err.config?.headers?.authorization) as string | undefined;
               if (actualAuth) {

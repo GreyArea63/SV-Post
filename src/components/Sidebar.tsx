@@ -547,6 +547,7 @@ const CollectionItem = memo(({
   draggedItem,
   editingRequestId,
   editingFolderId,
+  editingCollectionId,
   dragOverTarget,
   onToggle,
   onSelectRequest,
@@ -565,6 +566,8 @@ const CollectionItem = memo(({
   onCancelEditRequest,
   onFinishEditFolder,
   onCancelEditFolder,
+  onFinishEditCollection,
+  onCancelEditCollection,
   onRequestContextMenu,
   onFolderContextMenu,
   onCollectionContextMenu,
@@ -576,6 +579,7 @@ const CollectionItem = memo(({
   draggedItem: DraggedItem | null;
   editingRequestId: string | null;
   editingFolderId: string | null;
+  editingCollectionId: string | null;
   dragOverTarget: string | null;
   onToggle: (id: string) => void;
   onSelectRequest: (collectionId: string, requestId: string, folderId?: string) => void;
@@ -594,37 +598,91 @@ const CollectionItem = memo(({
   onCancelEditRequest: () => void;
   onFinishEditFolder: (folderId: string, newName: string) => void;
   onCancelEditFolder: () => void;
+  onFinishEditCollection: (collectionId: string, newName: string) => void;
+  onCancelEditCollection: () => void;
   onRequestContextMenu: (e: React.MouseEvent, requestId: string, folderId: string | null) => void;
   onFolderContextMenu: (e: React.MouseEvent, folderId: string) => void;
   onCollectionContextMenu: (e: React.MouseEvent) => void;
 }) => {
   const totalItems = collection.requests.length + collection.folders.length;
+  const isEditing = editingCollectionId === collection.id;
+  const [editValue, setEditValue] = useState(collection.name);
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (isEditing) {
+      setEditValue(collection.name);
+      setTimeout(() => {
+        inputRef.current?.focus();
+        inputRef.current?.select();
+      }, 0);
+    }
+  }, [isEditing, collection.name]);
+
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      const trimmed = editValue.trim();
+      if (trimmed && trimmed !== collection.name) {
+        onFinishEditCollection(collection.id, trimmed);
+      } else {
+        onCancelEditCollection();
+      }
+    } else if (e.key === 'Escape') {
+      e.preventDefault();
+      onCancelEditCollection();
+    }
+  };
+
+  const handleBlur = () => {
+    const trimmed = editValue.trim();
+    if (trimmed && trimmed !== collection.name) {
+      onFinishEditCollection(collection.id, trimmed);
+    } else {
+      onCancelEditCollection();
+    }
+  };
 
   return (
     <div>
-      <button
-        onClick={() => onToggle(collection.id)}
-        onContextMenu={onCollectionContextMenu}
-        onDragOver={(e) => onDragOverCollection(e, collection.id)}
-        onDragLeave={onDragLeaveCollection}
-        onDrop={(e) => onDropOnCollection(e, collection.id)}
-        className={`w-full flex items-center gap-2 px-2 py-1.5 text-xs transition-all rounded-lg ${isDragOver
-          ? 'bg-indigo-500/20 border border-indigo-500/40'
-          : 'text-gray-300 hover:bg-white/5'
-          }`}
-        title="Правый клик — меню коллекции"
-      >
-        {isExpanded ? (
-          <ChevronDown size={12} className="text-gray-500" />
-        ) : (
-          <ChevronRight size={12} className="text-gray-500" />
-        )}
-        <Folder size={12} className="text-amber-400" />
-        <span className="flex-1 text-left truncate">{collection.name}</span>
-        <span className="text-[10px] text-gray-500">{totalItems}</span>
-      </button>
+      {isEditing ? (
+        <div className="flex items-center gap-2 px-2 py-1.5 text-xs bg-indigo-500/10 border border-indigo-500/30 rounded-lg">
+          <Folder size={12} className="text-amber-400 shrink-0" />
+          <input
+            ref={inputRef}
+            type="text"
+            value={editValue}
+            onChange={(e) => setEditValue(e.target.value)}
+            onKeyDown={handleKeyDown}
+            onBlur={handleBlur}
+            className="flex-1 min-w-0 bg-[#1e1e1e] border border-indigo-500/50 rounded px-1.5 py-0.5 text-xs text-gray-200 outline-none"
+          />
+        </div>
+      ) : (
+        <button
+          onClick={() => onToggle(collection.id)}
+          onContextMenu={onCollectionContextMenu}
+          onDragOver={(e) => onDragOverCollection(e, collection.id)}
+          onDragLeave={onDragLeaveCollection}
+          onDrop={(e) => onDropOnCollection(e, collection.id)}
+          className={`w-full flex items-center gap-2 px-2 py-1.5 text-xs transition-all rounded-lg ${isDragOver
+            ? 'bg-indigo-500/20 border border-indigo-500/40'
+            : 'text-gray-300 hover:bg-white/5'
+            }`}
+          title="Правый клик — меню коллекции"
+        >
+          {isExpanded ? (
+            <ChevronDown size={12} className="text-gray-500" />
+          ) : (
+            <ChevronRight size={12} className="text-gray-500" />
+          )}
+          <Folder size={12} className="text-amber-400" />
+          <span className="flex-1 text-left truncate">{collection.name}</span>
+          <span className="text-[10px] text-gray-500">{totalItems}</span>
+        </button>
+      )}
 
-      {isExpanded && (
+      {isExpanded && !isEditing && (
         <div className="ml-3 mt-1 space-y-0.5 border-l border-[rgba(255,255,255,0.05)] pl-1">
           {collection.folders.map(folder => (
             <FolderItem
@@ -753,15 +811,18 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const [searchQuery, setSearchQuery] = useState('');
   const [draggedItem, setDraggedItem] = useState<DraggedItem | null>(null);
   const [dragOverTarget, setDragOverTarget] = useState<string | null>(null);
+  
+  // Состояния для редактирования
   const [editingRequestId, setEditingRequestId] = useState<string | null>(null);
   const [editingFolderId, setEditingFolderId] = useState<string | null>(null);
+  const [editingCollectionId, setEditingCollectionId] = useState<string | null>(null); // 🔥 НОВОЕ
+
   const [contextMenu, setContextMenu] = useState<{
     x: number;
     y: number;
     items: { label: string; icon: React.ReactNode; onClick: () => void; danger?: boolean }[];
   } | null>(null);
 
-  // ✅ Fuzzy-поиск по коллекциям (активируется с 3 символов)
   const searchResults = useMemo(() => {
     if (activeTab !== 'collections') return [];
     if (searchQuery.trim().length < MIN_SEARCH_LENGTH) return [];
@@ -995,12 +1056,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
         {
           label: 'Переименовать коллекцию',
           icon: <Pencil size={12} />,
-          onClick: () => {
-            const newName = window.prompt('Новое название коллекции:', collection.name);
-            if (newName && newName.trim() && newName.trim() !== collection.name) {
-              onRenameCollection(collectionId, newName.trim());
-            }
-          },
+          onClick: () => setEditingCollectionId(collectionId), // 🔥 ИСПРАВЛЕНИЕ
         },
         {
           label: 'Удалить коллекцию',
@@ -1014,7 +1070,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
         },
       ],
     });
-  }, [collections, onCreateFolder, onRenameCollection, onDeleteCollection]);
+  }, [collections, onCreateFolder, onDeleteCollection]);
 
   const handleFinishEditRequest = useCallback((requestId: string, newName: string) => {
     for (const c of collections) {
@@ -1043,6 +1099,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
     }
     setEditingFolderId(null);
   }, [collections, onRenameFolder]);
+
+  const handleFinishEditCollection = useCallback((collectionId: string, newName: string) => {
+    onRenameCollection(collectionId, newName);
+    setEditingCollectionId(null);
+  }, [onRenameCollection]);
 
   const filteredHistory = useMemo(() => {
     const q = searchQuery.toLowerCase();
@@ -1141,6 +1202,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                       draggedItem={draggedItem}
                       editingRequestId={editingRequestId}
                       editingFolderId={editingFolderId}
+                      editingCollectionId={editingCollectionId}
                       dragOverTarget={dragOverTarget}
                       onToggle={toggleCollection}
                       onSelectRequest={onSelectRequest}
@@ -1159,6 +1221,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
                       onCancelEditRequest={() => setEditingRequestId(null)}
                       onFinishEditFolder={handleFinishEditFolder}
                       onCancelEditFolder={() => setEditingFolderId(null)}
+                      onFinishEditCollection={handleFinishEditCollection}
+                      onCancelEditCollection={() => setEditingCollectionId(null)}
                       onRequestContextMenu={handleRequestContextMenu}
                       onFolderContextMenu={handleFolderContextMenu}
                       onCollectionContextMenu={(e) => handleCollectionContextMenu(e, collection.id)}

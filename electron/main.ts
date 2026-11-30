@@ -43,6 +43,7 @@ if (!gotTheLock) {
         nodeIntegration: false,
         contextIsolation: true,
         sandbox: false,
+        webSecurity: false,
       },
       titleBarStyle: 'default',
     });
