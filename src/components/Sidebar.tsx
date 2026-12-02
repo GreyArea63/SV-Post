@@ -31,6 +31,7 @@ interface SidebarProps {
     targetCollectionId: string,
     targetFolderId: string | null
   ) => void;
+  onMoveRequestMenu: (collectionId: string, requestId: string, folderId: string | null) => void; // 🔥 ДОБАВЛЕНО
 }
 
 type DraggedItem = {
@@ -180,8 +181,7 @@ const RequestItem = memo(({
       onDragStart={(e) => onDragStart(e, request.id, collectionId, folderId)}
       onDragEnd={onDragEnd}
       onContextMenu={onContextMenu}
-      className={`group relative flex items-center gap-2 px-2 py-1.5 text-xs text-gray-400 hover:text-gray-200 hover:bg-white/5 rounded-lg transition-all cursor-pointer ${isDragging ? 'opacity-50' : ''
-        }`}
+      className={`group relative flex items-center gap-2 px-2 py-1.5 text-xs text-gray-400 hover:text-gray-200 hover:bg-white/5 rounded-lg transition-all cursor-pointer ${isDragging ? 'opacity-50' : '' }`}
       onClick={() => onSelect(collectionId, request.id, folderId || undefined)}
       title={`${request.name}\n\n${request.method} ${request.url || '—'}\n\nПравый клик — меню`}
     >
@@ -328,10 +328,7 @@ const FolderItem = memo(({
           onDragOver={(e) => onDragOverFolder(e, folder.id)}
           onDragLeave={onDragLeaveFolder}
           onDrop={(e) => onDropOnFolder(e, folder.id)}
-          className={`w-full flex items-center gap-2 px-2 py-1.5 text-xs transition-all rounded-lg ${isDragOver
-            ? 'bg-indigo-500/20 border border-indigo-500/40'
-            : 'text-gray-300 hover:bg-white/5'
-            }`}
+          className={`w-full flex items-center gap-2 px-2 py-1.5 text-xs transition-all rounded-lg ${isDragOver ? 'bg-indigo-500/20 border border-indigo-500/40' : 'text-gray-300 hover:bg-white/5' }`}
           title="Правый клик — меню папки"
         >
           {isExpanded ? (
@@ -348,7 +345,6 @@ const FolderItem = memo(({
           <span className="text-[10px] text-gray-500 shrink-0">{totalItems}</span>
         </button>
       )}
-
       {isExpanded && !isEditing && (
         <div className="ml-3 mt-0.5 space-y-0.5 border-l border-[rgba(255,255,255,0.05)] pl-1">
           {folder.folders.map(subFolder => (
@@ -379,7 +375,6 @@ const FolderItem = memo(({
               onFolderContextMenu={onFolderContextMenu}
             />
           ))}
-
           {folder.requests.map(request => (
             <RequestItem
               key={request.id}
@@ -398,7 +393,6 @@ const FolderItem = memo(({
               onContextMenu={(e) => onRequestContextMenu(e, request.id, folder.id)}
             />
           ))}
-
           {totalItems === 0 && (
             <div className="text-[10px] text-gray-600 italic px-2 py-1">
               Пустая папка
@@ -433,6 +427,7 @@ const ContextMenu = memo(({ x, y, items, onClose }: ContextMenuProps) => {
     const handleEscape = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
     };
+
     document.addEventListener('mousedown', handleClickOutside);
     document.addEventListener('keydown', handleEscape);
     return () => {
@@ -458,10 +453,7 @@ const ContextMenu = memo(({ x, y, items, onClose }: ContextMenuProps) => {
             item.onClick();
             onClose();
           }}
-          className={`w-full flex items-center gap-2 px-3 py-1.5 text-xs transition-all text-left ${item.danger
-            ? 'text-red-400 hover:bg-red-500/10'
-            : 'text-gray-300 hover:bg-white/5'
-            }`}
+          className={`w-full flex items-center gap-2 px-3 py-1.5 text-xs transition-all text-left ${item.danger ? 'text-red-400 hover:bg-red-500/10' : 'text-gray-300 hover:bg-white/5' }`}
         >
           {item.icon}
           <span>{item.label}</span>
@@ -665,10 +657,7 @@ const CollectionItem = memo(({
           onDragOver={(e) => onDragOverCollection(e, collection.id)}
           onDragLeave={onDragLeaveCollection}
           onDrop={(e) => onDropOnCollection(e, collection.id)}
-          className={`w-full flex items-center gap-2 px-2 py-1.5 text-xs transition-all rounded-lg ${isDragOver
-            ? 'bg-indigo-500/20 border border-indigo-500/40'
-            : 'text-gray-300 hover:bg-white/5'
-            }`}
+          className={`w-full flex items-center gap-2 px-2 py-1.5 text-xs transition-all rounded-lg ${isDragOver ? 'bg-indigo-500/20 border border-indigo-500/40' : 'text-gray-300 hover:bg-white/5' }`}
           title="Правый клик — меню коллекции"
         >
           {isExpanded ? (
@@ -681,7 +670,6 @@ const CollectionItem = memo(({
           <span className="text-[10px] text-gray-500">{totalItems}</span>
         </button>
       )}
-
       {isExpanded && !isEditing && (
         <div className="ml-3 mt-1 space-y-0.5 border-l border-[rgba(255,255,255,0.05)] pl-1">
           {collection.folders.map(folder => (
@@ -712,7 +700,6 @@ const CollectionItem = memo(({
               onFolderContextMenu={onFolderContextMenu}
             />
           ))}
-
           {collection.requests.map(request => (
             <RequestItem
               key={request.id}
@@ -731,7 +718,6 @@ const CollectionItem = memo(({
               onContextMenu={(e) => onRequestContextMenu(e, request.id, null)}
             />
           ))}
-
           {totalItems === 0 && (
             <div className="text-[10px] text-gray-600 italic px-2 py-1">
               Пустая коллекция
@@ -804,6 +790,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onRenameFolder,
   onDeleteFolder,
   onMoveRequest,
+  onMoveRequestMenu, // 🔥 ДОБАВЛЕНО
 }) => {
   const [activeTab, setActiveTab] = useState<'collections' | 'history'>('collections');
   const [expandedCollections, setExpandedCollections] = useState<Set<string>>(new Set());
@@ -815,8 +802,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
   // Состояния для редактирования
   const [editingRequestId, setEditingRequestId] = useState<string | null>(null);
   const [editingFolderId, setEditingFolderId] = useState<string | null>(null);
-  const [editingCollectionId, setEditingCollectionId] = useState<string | null>(null); // 🔥 НОВОЕ
-
+  const [editingCollectionId, setEditingCollectionId] = useState<string | null>(null);
+  
   const [contextMenu, setContextMenu] = useState<{
     x: number;
     y: number;
@@ -917,7 +904,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
     e.stopPropagation();
     setDragOverTarget(null);
     if (!draggedItem) return;
-
+    
     let targetCollectionId: string | null = null;
     for (const c of collections) {
       if (findFolderInCollection(c, targetFolderId)) {
@@ -947,7 +934,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
   ) => {
     e.preventDefault();
     e.stopPropagation();
-
     let collection: Collection | undefined;
     if (folderId) {
       for (const c of collections) {
@@ -960,7 +946,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
       collection = collections.find(c => c.requests.some(r => r.id === requestId));
     }
     if (!collection) return;
-
+    
     const request = folderId
       ? findRequestInFolder(collection, folderId, requestId)
       : collection.requests.find(r => r.id === requestId);
@@ -974,29 +960,34 @@ export const Sidebar: React.FC<SidebarProps> = ({
           icon: <Pencil size={12} />,
           onClick: () => setEditingRequestId(requestId),
         },
+        // 🔥 ДОБАВЛЯЕМ НОВЫЙ ПУНКТ
+        {
+          label: 'Переместить',
+          icon: <FolderOpen size={12} />,
+          onClick: () => onMoveRequestMenu(collection.id, requestId, folderId || null),
+        },
         {
           label: 'Копировать',
           icon: <Copy size={12} />,
-          onClick: () => onDuplicateRequest(collection!.id, requestId, folderId || undefined),
+          onClick: () => onDuplicateRequest(collection.id, requestId, folderId || undefined),
         },
         {
           label: 'Удалить',
           icon: <Trash2 size={12} />,
           onClick: () => {
             if (window.confirm(`Удалить запрос "${request?.name}"?`)) {
-              onDeleteRequest(collection!.id, requestId, folderId || undefined);
+              onDeleteRequest(collection.id, requestId, folderId || undefined);
             }
           },
           danger: true,
         },
       ],
     });
-  }, [collections, onDuplicateRequest, onDeleteRequest]);
+  }, [collections, onDuplicateRequest, onDeleteRequest, onMoveRequestMenu]); // 🔥 ДОБАВЛЕНО в зависимости
 
   const handleFolderContextMenu = useCallback((e: React.MouseEvent, folderId: string) => {
     e.preventDefault();
     e.stopPropagation();
-
     let collection: Collection | undefined;
     for (const c of collections) {
       if (findFolderInCollection(c, folderId)) {
@@ -1005,7 +996,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
       }
     }
     if (!collection) return;
-
+    
     const folder = findFolderInCollection(collection, folderId);
     if (!folder) return;
 
@@ -1016,7 +1007,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
         {
           label: 'Новая подпапка',
           icon: <Plus size={12} />,
-          onClick: () => onCreateFolder(collection!.id, folderId, ''),
+          onClick: () => onCreateFolder(collection.id, folderId, ''),
         },
         {
           label: 'Переименовать',
@@ -1028,7 +1019,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
           icon: <Trash2 size={12} />,
           onClick: () => {
             if (window.confirm(`Удалить папку "${folder.name}" и всё её содержимое?`)) {
-              onDeleteFolder(collection!.id, folderId);
+              onDeleteFolder(collection.id, folderId);
             }
           },
           danger: true,
@@ -1040,7 +1031,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const handleCollectionContextMenu = useCallback((e: React.MouseEvent, collectionId: string) => {
     e.preventDefault();
     e.stopPropagation();
-
     const collection = collections.find(c => c.id === collectionId);
     if (!collection) return;
 
@@ -1056,7 +1046,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
         {
           label: 'Переименовать коллекцию',
           icon: <Pencil size={12} />,
-          onClick: () => setEditingCollectionId(collectionId), // 🔥 ИСПРАВЛЕНИЕ
+          onClick: () => setEditingCollectionId(collectionId),
         },
         {
           label: 'Удалить коллекцию',
@@ -1124,20 +1114,14 @@ export const Sidebar: React.FC<SidebarProps> = ({
       <div className="flex border-b border-[rgba(255,255,255,0.08)]">
         <button
           onClick={() => { setActiveTab('collections'); setSearchQuery(''); }}
-          className={`flex-1 flex items-center justify-center gap-2 px-3 py-2.5 text-xs font-medium transition-all ${activeTab === 'collections'
-            ? 'text-gray-200 bg-[#252525] border-b-2 border-indigo-500'
-            : 'text-gray-500 hover:text-gray-300'
-            }`}
+          className={`flex-1 flex items-center justify-center gap-2 px-3 py-2.5 text-xs font-medium transition-all ${activeTab === 'collections' ? 'text-gray-200 bg-[#252525] border-b-2 border-indigo-500' : 'text-gray-500 hover:text-gray-300' }`}
         >
           <Folder size={14} />
           Коллекции
         </button>
         <button
           onClick={() => { setActiveTab('history'); setSearchQuery(''); }}
-          className={`flex-1 flex items-center justify-center gap-2 px-3 py-2.5 text-xs font-medium transition-all ${activeTab === 'history'
-            ? 'text-gray-200 bg-[#252525] border-b-2 border-indigo-500'
-            : 'text-gray-500 hover:text-gray-300'
-            }`}
+          className={`flex-1 flex items-center justify-center gap-2 px-3 py-2.5 text-xs font-medium transition-all ${activeTab === 'history' ? 'text-gray-200 bg-[#252525] border-b-2 border-indigo-500' : 'text-gray-500 hover:text-gray-300' }`}
         >
           <Clock size={14} />
           История
@@ -1228,7 +1212,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
                       onCollectionContextMenu={(e) => handleCollectionContextMenu(e, collection.id)}
                     />
                   ))}
-
                   {collections.length === 0 && (
                     <div className="text-center py-8 text-xs text-gray-500">
                       <Folder size={32} className="mx-auto mb-2 opacity-30" />
@@ -1252,7 +1235,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   onDelete={onDeleteHistory}
                 />
               ))}
-
               {filteredHistory.length === 0 && (
                 <div className="text-center py-8 text-xs text-gray-500">
                   <Clock size={32} className="mx-auto mb-2 opacity-30" />

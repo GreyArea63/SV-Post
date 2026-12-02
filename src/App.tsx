@@ -14,6 +14,7 @@ import { NewFolderModal } from './components/NewFolderModal';
 import { UpdateNotification } from './components/UpdateNotification';
 import { ImportCurlModal } from './components/ImportCurlModal';
 import { MultitoolModal } from './components/MultitoolModal';
+import { MoveRequestModal } from './components/MoveRequestModal'; // 1. Импортируем модалку
 import {
   HttpRequest,
   HttpResponse,
@@ -325,10 +326,11 @@ const ToastContainer = memo(({ toasts, onRemove }: { toasts: Toast[]; onRemove: 
     {toasts.map(toast => (
       <div
         key={toast.id}
-        className={`toast flex items-center gap-3 px-4 py-3 rounded-lg shadow-lg min-w-[300px] animate-fade-in ${toast.type === 'success' ? 'bg-green-500/20 border border-green-500/30 text-green-400' :
+        className={`toast flex items-center gap-3 px-4 py-3 rounded-lg shadow-lg min-w-[300px] animate-fade-in ${
+          toast.type === 'success' ? 'bg-green-500/20 border border-green-500/30 text-green-400' :
           toast.type === 'error' ? 'bg-red-500/20 border border-red-500/30 text-red-400' :
-            'bg-blue-500/20 border border-blue-500/30 text-blue-400'
-          }`}
+          'bg-blue-500/20 border border-blue-500/30 text-blue-400'
+        }`}
       >
         {toast.type === 'success' && <CheckCircle size={18} />}
         {toast.type === 'error' && <AlertCircle size={18} />}
@@ -470,7 +472,6 @@ const HeaderBar = memo(({
   onClearAll: () => void;
   onImportCurl: () => void;
   onOpenMultitool: () => void;
-  
 }) => (
   <div className="h-8 bg-[#1e1e1e] border-b border-[rgba(255,255,255,0.08)] flex items-center px-3 gap-2 shrink-0">
     <FunctionMenu
@@ -487,7 +488,6 @@ const HeaderBar = memo(({
     <div className="h-4 w-px bg-[rgba(255,255,255,0.1)]" />
     <h1 className="text-sm font-bold text-gray-200">SV-Post</h1>
     <div className="ml-auto flex items-center gap-2">
-
       {activeEnvId && (
         <span className="text-[10px] text-gray-400 flex items-center gap-1">
           <span className="w-1.5 h-1.5 rounded-full bg-green-500 animate-pulse"></span>
@@ -550,6 +550,15 @@ function App() {
   const [showDbErrorModal, setShowDbErrorModal] = useState(false);
   const [lastScriptResult, setLastScriptResult] = useState<ScriptExecutionResult | null>(null);
   const [isInitialized, setIsInitialized] = useState(false);
+
+  // 2. Добавляем стейт для модалки перемещения
+  const [movingRequest, setMovingRequest] = useState<{
+    collectionId: string;
+    requestId: string;
+    folderId: string | null;
+    requestName: string;
+  } | null>(null);
+
   const containerRef = useRef<HTMLDivElement>(null);
 
   // 🔥 СТЕЙТ ДЛЯ ЛИМИТА ВКЛАДОК
@@ -585,7 +594,6 @@ function App() {
   useEffect(() => {
     if (isInitialized) return;
     let isMounted = true;
-
     const loadData = async () => {
       await delay(DB_INIT_DELAY);
       for (let attempt = 1; attempt <= DB_MAX_RETRIES; attempt++) {
@@ -682,12 +690,10 @@ function App() {
   ): HttpRequest => {
     const env = getActiveEnvironment();
     const envVariables = env?.variables || [];
-
     const baseVars: KeyValuePair[] = [
       ...globalVariables.filter(g => g.enabled),
       ...envVariables.filter(e => e.enabled),
     ];
-
     const withOverrides: KeyValuePair[] = baseVars.map(v => {
       if (overrides) {
         if (v.key in overrides.globals) {
@@ -704,7 +710,6 @@ function App() {
       if (overrides.envUnset.has(v.key)) return false;
       return true;
     });
-
     if (overrides) {
       Object.entries(overrides.globals).forEach(([key, value]) => {
         if (!withOverrides.find(v => v.key === key) && !overrides.globalsUnset.has(key)) {
@@ -717,9 +722,7 @@ function App() {
         }
       });
     }
-
     const allVariables = withOverrides;
-
     return {
       ...request,
       url: replaceVariables(request.url, allVariables),
@@ -756,7 +759,6 @@ function App() {
     httpResponse: HttpResponse | null
   ): Promise<ScriptExecutionResult | null> => {
     const env = getActiveEnvironment();
-
     let finalScript = script || '';
     if (scriptType === 'test') {
       const globalScript = env?.globalTestScript || '';
@@ -764,17 +766,13 @@ function App() {
         finalScript = globalScript + '\n\n' + finalScript;
       }
     }
-
     if (!finalScript || !finalScript.trim()) return null;
-
     const envVars = env?.variables.filter((v) => v.enabled) || [];
     const globals = globalVariables.filter((v) => v.enabled);
-
     const requestHeaders: Record<string, string> = {};
     httpRequest.headers.filter((h) => h.enabled && h.key).forEach((h) => {
       requestHeaders[h.key] = replaceVariables(h.value, [...globals, ...envVars]);
     });
-
     const context = createScriptContext(
       {
         ...httpRequest,
@@ -788,10 +786,8 @@ function App() {
       globals
     );
     context.request.headers = requestHeaders;
-
     const runner = new ScriptRunner(context);
     const processedScript = replaceVariablesInScript(finalScript, [...globals, ...envVars]);
-
     return await runner.runScript(processedScript, httpResponse || undefined);
   }, [getActiveEnvironment, globalVariables]);
 
@@ -822,7 +818,6 @@ function App() {
         showToast('info', 'pm.environment.set проигнорирован: нет активного окружения');
       }
     }
-
     if (result.globalsChanges.length > 0) {
       const updatedGlobals = [...globalVariables];
       result.globalsChanges.forEach((change) => {
@@ -882,16 +877,12 @@ function App() {
 
   const handleSend = useCallback(async () => {
     if (!activeTab) return;
-
     let overrides = emptyOverrides();
     let accumulatedLogs: string[] = [];
-
     setTabs(prevTabs => prevTabs.map(tab =>
       tab.id === activeTabId ? { ...tab, loading: true, error: null, response: null } : tab
     ));
-
     let attempt = 0;
-
     while (attempt <= MAX_REQUEST_RETRIES) {
       let preRequestResult: ScriptExecutionResult | null = null;
       if (activeTab.request.scripts?.preRequest) {
@@ -904,7 +895,6 @@ function App() {
         if (preRequestResult) {
           accumulatedLogs = [...accumulatedLogs, ...(preRequestResult.logs || [])];
           overrides = mergeScriptChanges(overrides, preRequestResult);
-
           if (preRequestResult.error) {
             showToast('error', `Pre-request script error: ${preRequestResult.error}`);
             setTabs(prevTabs => prevTabs.map(tab =>
@@ -929,7 +919,6 @@ function App() {
           }
         }
       }
-
       try {
         const processedRequest = processRequest(activeTab.request, overrides);
         let url = processedRequest.url;
@@ -939,10 +928,8 @@ function App() {
           urlSearchParams.set(key, value);
         });
         const headers = parseKeyValuePairs(processedRequest.headers);
-
         if (processedRequest.auth) {
           removeHeaderCaseInsensitive(headers, 'Authorization');
-
           if (processedRequest.auth.type === 'bearer' && processedRequest.auth.token) {
             headers['Authorization'] = `Bearer ${processedRequest.auth.token}`;
           } else if (processedRequest.auth.type === 'basic' && processedRequest.auth.username) {
@@ -958,14 +945,11 @@ function App() {
             headers['Authorization'] = `${processedRequest.auth.tokenType || 'Bearer'} ${processedRequest.auth.accessToken}`;
           }
         }
-
         const queryString = urlSearchParams.toString();
         const baseUrl = url.split('?')[0];
         url = queryString ? `${baseUrl}?${queryString}` : baseUrl;
         const startTime = Date.now();
-
         const requestSettings = activeTab.request.settings || {};
-
         const config: any = {
           method: processedRequest.method.toLowerCase(),
           url,
@@ -974,16 +958,13 @@ function App() {
           maxRedirects: requestSettings.followRedirects === false ? 0 : 5,
           withCredentials: requestSettings.sendCookies !== false,
         };
-
         if (requestSettings.userAgent) {
           headers['User-Agent'] = requestSettings.userAgent;
         }
-
         if (requestSettings.disableCache) {
           headers['Cache-Control'] = 'no-cache';
           headers['Pragma'] = 'no-cache';
         }
-
         if (requestSettings.proxy) {
           try {
             const proxyUrl = new URL(requestSettings.proxy);
@@ -996,11 +977,9 @@ function App() {
             console.warn('[Proxy] Неверный URL прокси:', requestSettings.proxy);
           }
         }
-
         const hasManualContentType = Object.keys(headers).some(
           k => k.toLowerCase() === 'content-type'
         );
-
         if (processedRequest.body.type !== 'none' && ['POST', 'PUT', 'PATCH', 'DELETE'].includes(processedRequest.method)) {
           switch (processedRequest.body.type) {
             case 'json':
@@ -1033,7 +1012,6 @@ function App() {
             case 'form-data':
               if (processedRequest.body.form && processedRequest.body.form.length > 0) {
                 const formData = new FormData();
-
                 // Обрабатываем текстовые поля
                 processedRequest.body.form.forEach(field => {
                   if (!field.enabled || !field.key) return;
@@ -1042,12 +1020,10 @@ function App() {
                     formData.append(field.key, field.value);
                   }
                 });
-
                 // Обрабатываем файлы
                 const filesToLoad = processedRequest.body.form
                   .filter(field => field.enabled && field.key && (field as any).type === 'file' && (field as any).files && (field as any).files.length > 0)
                   .flatMap(field => (field as any).files.map((filePath: string) => ({ fieldKey: field.key, filePath })));
-
                 if (filesToLoad.length > 0 && window.electronAPI?.readFiles) {
                   const result = await window.electronAPI.readFiles(filesToLoad.map((f: any) => f.filePath));
                   if (result.success && result.files) {
@@ -1063,7 +1039,6 @@ function App() {
                     showToast('error', `Ошибка чтения файлов: ${result.error}`);
                   }
                 }
-
                 config.data = formData;
                 removeHeaderCaseInsensitive(headers, 'Content-Type');
               }
@@ -1089,9 +1064,7 @@ function App() {
               break;
           }
         }
-
         config.headers = headers;
-
         const axiosResponse = await axios(config);
         const endTime = Date.now();
         const httpResponse: HttpResponse = {
@@ -1102,7 +1075,6 @@ function App() {
           time: endTime - startTime,
           size: new Blob([JSON.stringify(axiosResponse.data)]).size,
         };
-
         let testResult: ScriptExecutionResult | null = null;
         if (activeTab.request.scripts?.test || getActiveEnvironment()?.globalTestScript?.trim()) {
           testResult = await executeScript('test', activeTab.request.scripts?.test || '', activeTab.request, httpResponse);
@@ -1111,7 +1083,6 @@ function App() {
             overrides = mergeScriptChanges(overrides, testResult);
           }
         }
-
         if (testResult?.retry && attempt < MAX_REQUEST_RETRIES) {
           attempt++;
           console.log(`[Retry] Попытка ${attempt}/${MAX_REQUEST_RETRIES} после pm.retryRequest()`);
@@ -1119,7 +1090,6 @@ function App() {
           await delay(150);
           continue;
         }
-
         setTabs(prevTabs => prevTabs.map(tab =>
           tab.id === activeTabId ? {
             ...tab,
@@ -1130,7 +1100,6 @@ function App() {
             scriptLogs: accumulatedLogs,
           } : tab
         ));
-
         const historyItem: HistoryItem = {
           id: generateId(),
           request: activeTab.request,
@@ -1140,14 +1109,12 @@ function App() {
         const newHistory = [historyItem, ...history].slice(0, MAX_HISTORY);
         setHistory(newHistory);
         await storage.saveHistory(newHistory);
-
         if (testResult) {
           await applyScriptChanges(testResult);
         }
         if (preRequestResult) {
           await applyScriptChanges(preRequestResult);
         }
-
         if (testResult && testResult.testResults.length > 0) {
           const passed = testResult.testResults.filter((t) => t.passed).length;
           const total = testResult.testResults.length;
@@ -1161,13 +1128,10 @@ function App() {
         } else {
           showToast('success', `Запрос выполнен: ${httpResponse.status}`);
         }
-
         return;
-
       } catch (err: any) {
         const endTime = Date.now();
         const startTime = endTime - REQUEST_TIMEOUT;
-
         if (err.response) {
           const httpResponse: HttpResponse = {
             status: err.response.status,
@@ -1177,7 +1141,6 @@ function App() {
             time: endTime - startTime,
             size: new Blob([JSON.stringify(err.response.data)]).size,
           };
-
           let testResult: ScriptExecutionResult | null = null;
           if (activeTab.request.scripts?.test || getActiveEnvironment()?.globalTestScript?.trim()) {
             testResult = await executeScript('test', activeTab.request.scripts?.test || '', activeTab.request, httpResponse);
@@ -1186,7 +1149,6 @@ function App() {
               overrides = mergeScriptChanges(overrides, testResult);
             }
           }
-
           if (testResult?.retry && attempt < MAX_REQUEST_RETRIES) {
             attempt++;
             console.log(`[Retry] Попытка ${attempt}/${MAX_REQUEST_RETRIES} после pm.retryRequest() (ошибка ${httpResponse.status})`);
@@ -1194,7 +1156,6 @@ function App() {
             await delay(150);
             continue;
           }
-
           setTabs(prevTabs => prevTabs.map(tab =>
             tab.id === activeTabId ? {
               ...tab,
@@ -1205,14 +1166,12 @@ function App() {
               scriptLogs: accumulatedLogs,
             } : tab
           ));
-
           if (testResult) {
             await applyScriptChanges(testResult);
           }
           if (preRequestResult) {
             await applyScriptChanges(preRequestResult);
           }
-
           showToast('error', `Ошибка: ${httpResponse.status}`);
           return;
         } else {
@@ -1290,7 +1249,6 @@ function App() {
       setActiveTabId(newTab.id);
       return;
     }
-
     if (isTabEmpty(activeTab)) {
       const updatedRequest = {
         ...activeTab.request,
@@ -1330,7 +1288,6 @@ function App() {
 
   const handleSaveCurrentTab = useCallback(async () => {
     if (!activeTab) return;
-
     if (activeTab.collectionId) {
       const collection = collections.find(c => c.id === activeTab.collectionId);
       if (collection) {
@@ -1530,7 +1487,6 @@ function App() {
     if (!sourceCollection) return;
     let request: HttpRequest | null = null;
     let updatedSourceCollection: Collection = sourceCollection;
-
     if (sourceFolderId === null) {
       request = sourceCollection.requests.find(r => r.id === requestId) || null;
       if (request) {
@@ -1548,15 +1504,11 @@ function App() {
         updatedSourceCollection = { ...sourceCollection, folders: newFolders };
       }
     }
-
     if (!request) return;
-
     if (sourceCollectionId === targetCollectionId && sourceFolderId === targetFolderId) {
       return;
     }
-
     const newRequest: HttpRequest = { ...request, id: generateId() };
-
     if (sourceCollectionId === targetCollectionId) {
       const updatedTargetCollection: Collection = {
         ...updatedSourceCollection,
@@ -1575,10 +1527,8 @@ function App() {
       showToast('success', `Запрос "${request.name}" перемещён`);
       return;
     }
-
     const targetCollection = collections.find(c => c.id === targetCollectionId);
     if (!targetCollection) return;
-
     const updatedTargetCollection: Collection = {
       ...targetCollection,
       requests: targetFolderId === null
@@ -1597,6 +1547,26 @@ function App() {
     await storage.saveCollections(updated);
     showToast('success', `Запрос "${request.name}" перемещён`);
   }, [collections, showToast]);
+
+  // 3. Добавляем обработчик вызова модалки
+  const handleMoveRequestMenu = useCallback((collectionId: string, requestId: string, folderId: string | null) => {
+    // Находим запрос, чтобы показать его имя в модалке
+    const collection = collections.find(c => c.id === collectionId);
+    if (!collection) return;
+    
+    let request = folderId 
+      ? findFolderById(collection.folders, folderId)?.requests.find(r => r.id === requestId)
+      : collection.requests.find(r => r.id === requestId);
+      
+    if (request) {
+      setMovingRequest({
+        collectionId,
+        requestId,
+        folderId,
+        requestName: request.name
+      });
+    }
+  }, [collections]);
 
   const handleRenameRequest = useCallback(async (
     collectionId: string,
@@ -1750,7 +1720,6 @@ function App() {
       showToast('error', 'Запрос не найден в коллекции');
       return;
     }
-
     if (activeTab && isTabEmpty(activeTab)) {
       setTabs(prevTabs => prevTabs.map(tab =>
         tab.id === activeTabId
@@ -1767,7 +1736,6 @@ function App() {
       showToast('info', `Загружен запрос: ${request.name}`);
       return;
     }
-
     if (tabs.length >= maxTabs) {
       showToast('error', `Достигнут лимит в ${maxTabs} вкладок`);
       return;
@@ -2173,6 +2141,7 @@ function App() {
           onRenameFolder={handleRenameFolder}
           onDeleteFolder={handleDeleteFolder}
           onMoveRequest={handleMoveRequest}
+          onMoveRequestMenu={handleMoveRequestMenu} // 4. Передаем функцию в Sidebar
         />
         <div className="flex-1 flex flex-col overflow-hidden">
           <Tabs
@@ -2229,7 +2198,6 @@ function App() {
           )}
         </div>
       </div>
-
       {showEnvManager && (
         <EnvironmentManager
           environments={environments}
@@ -2301,6 +2269,25 @@ function App() {
         <DatabaseErrorModal
           onReset={handleResetDatabase}
           onIgnore={handleIgnoreDbError}
+        />
+      )}
+      {/* 5. Отрисовка модалки */}
+      {movingRequest && (
+        <MoveRequestModal
+          collections={collections}
+          requestName={movingRequest.requestName}
+          onClose={() => setMovingRequest(null)}
+          onConfirm={(targetCollectionId, targetFolderId) => {
+            // Вызываем твою существующую функцию перемещения
+            handleMoveRequest(
+              movingRequest.collectionId,
+              movingRequest.folderId,
+              movingRequest.requestId,
+              targetCollectionId,
+              targetFolderId
+            );
+            setMovingRequest(null);
+          }}
         />
       )}
       <ToastContainer toasts={toasts} onRemove={removeToast} />

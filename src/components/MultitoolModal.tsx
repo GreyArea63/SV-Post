@@ -1,7 +1,7 @@
 import { useState, useMemo, useCallback, useEffect } from 'react';
 import {
   X, Copy, Check, Trash2, Wand2, Sparkles, AlertCircle,
-  ListFilter, Scissors, Link2,
+  ListFilter, Scissors, Link2, Code,
 } from 'lucide-react';
 import {
   processInput,
@@ -39,8 +39,8 @@ const ToggleCard = ({
       disabled
         ? 'opacity-40 cursor-not-allowed border-[rgba(255,255,255,0.06)] bg-[#1e1e1e]'
         : checked
-          ? 'bg-indigo-500/15 border-indigo-500/40 text-gray-100'
-          : 'border-[rgba(255,255,255,0.08)] bg-[#252525] text-gray-400 hover:border-[rgba(255,255,255,0.15)] hover:text-gray-300'
+        ? 'bg-indigo-500/15 border-indigo-500/40 text-gray-100'
+        : 'border-[rgba(255,255,255,0.08)] bg-[#252525] text-gray-400 hover:border-[rgba(255,255,255,0.15)] hover:text-gray-300'
     }`}
   >
     <div className={`shrink-0 ${checked && !disabled ? 'text-indigo-400' : 'text-gray-500'}`}>
@@ -83,8 +83,8 @@ const RadioCard = ({
       disabled
         ? 'opacity-40 cursor-not-allowed border-[rgba(255,255,255,0.06)] bg-[#1e1e1e]'
         : checked
-          ? 'bg-indigo-500/15 border-indigo-500/40 text-gray-100'
-          : 'border-[rgba(255,255,255,0.08)] bg-[#252525] text-gray-400 hover:border-[rgba(255,255,255,0.15)] hover:text-gray-300'
+        ? 'bg-indigo-500/15 border-indigo-500/40 text-gray-100'
+        : 'border-[rgba(255,255,255,0.08)] bg-[#252525] text-gray-400 hover:border-[rgba(255,255,255,0.15)] hover:text-gray-300'
     }`}
   >
     <div className={`shrink-0 w-3.5 h-3.5 rounded-full border-2 flex items-center justify-center ${
@@ -188,7 +188,6 @@ export const MultitoolModal: React.FC<MultitoolModalProps> = ({ onClose }) => {
   return (
     <div className="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center z-[300] p-4 animate-scale-in">
       <div className="bg-[#1e1e1e] border border-[rgba(255,255,255,0.08)] rounded-lg shadow-2xl w-full max-w-3xl max-h-[92vh] flex flex-col overflow-hidden">
-
         {/* Header */}
         <div className="flex items-center justify-between px-5 py-3 border-b border-[rgba(255,255,255,0.08)] shrink-0">
           <h2 className="text-base font-bold text-gray-200 flex items-center gap-2">
@@ -208,7 +207,6 @@ export const MultitoolModal: React.FC<MultitoolModalProps> = ({ onClose }) => {
 
         {/* Body */}
         <div className="flex-1 overflow-y-auto p-5 space-y-4">
-
           {/* Сетка операций — компактные чекбоксы */}
           <div className="grid grid-cols-3 gap-2">
             <ToggleCard
@@ -262,7 +260,25 @@ export const MultitoolModal: React.FC<MultitoolModalProps> = ({ onClose }) => {
               icon={<Link2 size={13} />}
               title="Workflow Query"
             />
-            {/* Пустая ячейка для выравнивания сетки 3x2 */}
+            
+            {/* 🔥 НОВАЯ КНОПКА ПАРСИНГА JSON */}
+            <ToggleCard
+              checked={options.extractJsonKey}
+              onChange={(v) => {
+                updateOption('extractJsonKey', v);
+                // Если включаем парсер, выключаем остальные конфликтующие функции
+                if (v) {
+                  updateOption('workflowQuery', false);
+                  updateOption('textToLines', false);
+                }
+              }}
+              disabled={wfMode}
+              icon={<Code size={13} />}
+              title="Извлечь значения"
+            />
+            
+            {/* Пустые ячейки для выравнивания сетки 3x3 */}
+            <div />
             <div />
           </div>
 
@@ -309,6 +325,22 @@ export const MultitoolModal: React.FC<MultitoolModalProps> = ({ onClose }) => {
             </div>
           )}
 
+          {/* Поле для JSON ключа */}
+          {options.extractJsonKey && (
+            <div>
+              <label className="block text-xs font-medium text-gray-400 mb-1.5 uppercase tracking-wider">
+                Имя ключа (атрибута)
+              </label>
+              <input
+                type="text"
+                value={options.jsonKeyName}
+                onChange={(e) => updateOption('jsonKeyName', e.target.value)}
+                
+                className="w-full px-3 py-2 bg-[#252525] border border-[rgba(255,255,255,0.08)] rounded-lg text-sm text-gray-300 placeholder:text-gray-600 focus:outline-none focus:border-gray-500 transition-all font-mono"
+              />
+            </div>
+          )}
+
           {/* Поле ввода */}
           <div>
             <div className="flex items-center justify-between mb-1.5">
@@ -322,7 +354,7 @@ export const MultitoolModal: React.FC<MultitoolModalProps> = ({ onClose }) => {
             <textarea
               value={input}
               onChange={(e) => setInput(e.target.value)}
-              placeholder={wfMode ? 'Вставьте ID (по одному на строку)...' : 'Вставьте строки (по одной на строку)...'}
+              
               rows={7}
               className="w-full px-3 py-2 bg-[#252525] border border-[rgba(255,255,255,0.08)] rounded-lg text-xs text-gray-300 placeholder:text-gray-600 focus:outline-none focus:border-gray-500 transition-all font-mono resize-none leading-relaxed"
               spellCheck={false}
@@ -417,7 +449,7 @@ export const MultitoolModal: React.FC<MultitoolModalProps> = ({ onClose }) => {
             <textarea
               value={output}
               readOnly
-              placeholder="Результат"
+              
               rows={6}
               className="w-full px-3 py-2 bg-[#1a1a1a] border border-[rgba(255,255,255,0.08)] rounded-lg text-xs text-gray-200 placeholder:text-gray-600 focus:outline-none font-mono resize-none leading-relaxed"
               spellCheck={false}
