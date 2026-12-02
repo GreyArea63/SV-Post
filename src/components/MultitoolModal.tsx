@@ -219,6 +219,13 @@ export const MultitoolModal: React.FC<MultitoolModalProps> = ({ onClose }) => {
               title="Удалить дубликаты"
             />
             <ToggleCard
+              checked={options.textToLines}
+              onChange={(v) => updateOption('textToLines', v)}
+              disabled={wfMode}
+              icon={<ListFilter size={13} />}
+              title="Текст в столбик"
+            />
+            <ToggleCard
               checked={options.escapeSingle}
               onChange={(v) => updateOption('escapeSingle', v)}
               disabled={wfMode}

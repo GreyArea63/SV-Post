@@ -65,7 +65,7 @@ interface ScriptOverrides {
 // ============================================================
 // КОНСТАНТЫ
 // ============================================================
-const MAX_TABS = 10;
+const DEFAULT_MAX_TABS = 10;
 const TOAST_DURATION = 3000;
 const REQUEST_TIMEOUT = 30000;
 const MAX_HISTORY = 100;
@@ -470,6 +470,7 @@ const HeaderBar = memo(({
   onClearAll: () => void;
   onImportCurl: () => void;
   onOpenMultitool: () => void;
+  
 }) => (
   <div className="h-8 bg-[#1e1e1e] border-b border-[rgba(255,255,255,0.08)] flex items-center px-3 gap-2 shrink-0">
     <FunctionMenu
@@ -486,6 +487,7 @@ const HeaderBar = memo(({
     <div className="h-4 w-px bg-[rgba(255,255,255,0.1)]" />
     <h1 className="text-sm font-bold text-gray-200">SV-Post</h1>
     <div className="ml-auto flex items-center gap-2">
+
       {activeEnvId && (
         <span className="text-[10px] text-gray-400 flex items-center gap-1">
           <span className="w-1.5 h-1.5 rounded-full bg-green-500 animate-pulse"></span>
@@ -549,6 +551,16 @@ function App() {
   const [lastScriptResult, setLastScriptResult] = useState<ScriptExecutionResult | null>(null);
   const [isInitialized, setIsInitialized] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
+
+  // 🔥 СТЕЙТ ДЛЯ ЛИМИТА ВКЛАДОК
+  const [maxTabs, setMaxTabs] = useState<number>(() => {
+    const saved = localStorage.getItem('sv-post-max-tabs');
+    return saved ? parseInt(saved, 10) : DEFAULT_MAX_TABS;
+  });
+
+  useEffect(() => {
+    localStorage.setItem('sv-post-max-tabs', maxTabs.toString());
+  }, [maxTabs]);
 
   const activeTab = useMemo(() => tabs.find(tab => tab.id === activeTabId), [tabs, activeTabId]);
 
@@ -921,20 +933,11 @@ function App() {
       try {
         const processedRequest = processRequest(activeTab.request, overrides);
         let url = processedRequest.url;
-const queryParams = parseKeyValuePairs(processedRequest.queryParams);
-const urlSearchParams = new URLSearchParams(url.split('?')[1] || '');
-
-// 🔥 НОВОЕ: Подстановка Path Variables (:var) из таблицы Params
-const pathVariables = processedRequest.queryParams.filter(p => p.enabled && p.key);
-pathVariables.forEach(({ key, value }) => {
-  const placeholder = `:${key}`;
-  if (url.includes(placeholder)) {
-    url = url.replace(new RegExp(placeholder, 'g'), encodeURIComponent(value));
-  } else {
-    // Если это не Path Variable, добавляем как обычный Query Param
-    urlSearchParams.set(key, value);
-  }
-});
+        const queryParams = parseKeyValuePairs(processedRequest.queryParams);
+        const urlSearchParams = new URLSearchParams(url.split('?')[1] || '');
+        Object.entries(queryParams).forEach(([key, value]) => {
+          urlSearchParams.set(key, value);
+        });
         const headers = parseKeyValuePairs(processedRequest.headers);
 
         if (processedRequest.auth) {
@@ -1030,7 +1033,7 @@ pathVariables.forEach(({ key, value }) => {
             case 'form-data':
               if (processedRequest.body.form && processedRequest.body.form.length > 0) {
                 const formData = new FormData();
-                
+
                 // Обрабатываем текстовые поля
                 processedRequest.body.form.forEach(field => {
                   if (!field.enabled || !field.key) return;
@@ -1251,8 +1254,8 @@ pathVariables.forEach(({ key, value }) => {
   }, [tabs, performTabClose]);
 
   const handleNewTab = useCallback(() => {
-    if (tabs.length >= MAX_TABS) {
-      showToast('error', `Достигнут лимит в ${MAX_TABS} вкладок`);
+    if (tabs.length >= maxTabs) {
+      showToast('error', `Достигнут лимит в ${maxTabs} вкладок`);
       return;
     }
     const newRequest = createDefaultRequest();
@@ -1266,12 +1269,12 @@ pathVariables.forEach(({ key, value }) => {
     };
     setTabs(prevTabs => [...prevTabs, newTab]);
     setActiveTabId(newTab.id);
-  }, [tabs.length, showToast]);
+  }, [tabs.length, maxTabs, showToast]);
 
   const handleMethodChange = useCallback((newMethod: string) => {
     if (!activeTab) {
-      if (tabs.length >= MAX_TABS) {
-        showToast('error', `Достигнут лимит в ${MAX_TABS} вкладок`);
+      if (tabs.length >= maxTabs) {
+        showToast('error', `Достигнут лимит в ${maxTabs} вкладок`);
         return;
       }
       const newRequest = createDefaultRequest(newMethod);
@@ -1301,8 +1304,8 @@ pathVariables.forEach(({ key, value }) => {
       showToast('info', `Метод изменён на ${newMethod}`);
       return;
     }
-    if (tabs.length >= MAX_TABS) {
-      showToast('error', `Достигнут лимит в ${MAX_TABS} вкладок. Закройте одну из вкладок.`);
+    if (tabs.length >= maxTabs) {
+      showToast('error', `Достигнут лимит в ${maxTabs} вкладок. Закройте одну из вкладок.`);
       return;
     }
     const newRequest = createDefaultRequest(newMethod);
@@ -1317,7 +1320,7 @@ pathVariables.forEach(({ key, value }) => {
     setTabs(prevTabs => [...prevTabs, newTab]);
     setActiveTabId(newTab.id);
     showToast('info', `Создана новая вкладка: ${newMethod}`);
-  }, [activeTab, activeTabId, tabs.length, showToast]);
+  }, [activeTab, activeTabId, tabs.length, maxTabs, showToast]);
 
   const handleRequestChange = useCallback((request: HttpRequest) => {
     setTabs(prevTabs => prevTabs.map(tab =>
@@ -1765,8 +1768,8 @@ pathVariables.forEach(({ key, value }) => {
       return;
     }
 
-    if (tabs.length >= MAX_TABS) {
-      showToast('error', `Достигнут лимит в ${MAX_TABS} вкладок`);
+    if (tabs.length >= maxTabs) {
+      showToast('error', `Достигнут лимит в ${maxTabs} вкладок`);
       return;
     }
     const newTab: Tab = {
@@ -1781,7 +1784,7 @@ pathVariables.forEach(({ key, value }) => {
     setTabs(prevTabs => [...prevTabs, newTab]);
     setActiveTabId(newTab.id);
     showToast('info', `Загружен запрос: ${request.name}`);
-  }, [collections, activeTab, activeTabId, tabs.length, showToast]);
+  }, [collections, activeTab, activeTabId, tabs.length, maxTabs, showToast]);
 
   const handleSelectHistory = useCallback((item: HistoryItem) => {
     if (activeTab && isTabEmpty(activeTab)) {
@@ -1792,8 +1795,8 @@ pathVariables.forEach(({ key, value }) => {
           : tab
       ));
     } else {
-      if (tabs.length >= MAX_TABS) {
-        showToast('error', `Достигнут лимит в ${MAX_TABS} вкладок`);
+      if (tabs.length >= maxTabs) {
+        showToast('error', `Достигнут лимит в ${maxTabs} вкладок`);
         return;
       }
       const newRequest = { ...item.request, id: generateId() };
@@ -1809,7 +1812,7 @@ pathVariables.forEach(({ key, value }) => {
       setActiveTabId(newTab.id);
     }
     showToast('info', 'Запрос из истории загружен');
-  }, [activeTab, activeTabId, tabs.length, showToast]);
+  }, [activeTab, activeTabId, tabs.length, maxTabs, showToast]);
 
   const handleDeleteHistory = useCallback((id: string) => {
     const newHistory = history.filter(item => item.id !== id);
@@ -2064,8 +2067,8 @@ pathVariables.forEach(({ key, value }) => {
       showToast('success', `Импортирован запрос: ${request.method} ${request.url}`);
       return;
     }
-    if (tabs.length >= MAX_TABS) {
-      showToast('error', `Достигнут лимит в ${MAX_TABS} вкладок`);
+    if (tabs.length >= maxTabs) {
+      showToast('error', `Достигнут лимит в ${maxTabs} вкладок`);
       return;
     }
     const newTab: Tab = {
@@ -2079,7 +2082,7 @@ pathVariables.forEach(({ key, value }) => {
     setTabs(prevTabs => [...prevTabs, newTab]);
     setActiveTabId(newTab.id);
     showToast('success', `Импортирован запрос: ${request.method} ${request.url}`);
-  }, [activeTab, activeTabId, tabs.length, showToast]);
+  }, [activeTab, activeTabId, tabs.length, maxTabs, showToast]);
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -2180,6 +2183,8 @@ pathVariables.forEach(({ key, value }) => {
             onNewTab={handleNewTab}
             onTabsReorder={setTabs}
             unsavedTabIds={unsavedTabIds}
+            maxTabs={maxTabs}
+            onMaxTabsChange={setMaxTabs}
           />
           {activeTab ? (
             <div className="flex-1 flex flex-col overflow-hidden" ref={containerRef}>

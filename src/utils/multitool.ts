@@ -17,20 +17,14 @@ export function parseLines(text: string): string[] {
  * Опции обработки (чекбоксы в UI).
  */
 export interface MultitoolOptions {
-  /** Удалить дубликаты (с сохранением порядка) */
   removeDuplicates: boolean;
-  /** Экранирование одинарных кавычек: ' → '' */
   escapeSingle: boolean;
-  /** Экранирование двойных кавычек: " → \" */
   escapeDouble: boolean;
-  /** Оборачивание в кавычки */
   wrapQuotes: 'none' | 'single' | 'double';
-  /** Проставить запятые в конце строк */
   addCommas: boolean;
-  /** Режим Workflow Query (блокирует остальные опции) */
   workflowQuery: boolean;
-  /** Базовое имя для Workflow Query */
   workflowBase: string;
+  textToLines: boolean;
 }
 
 export const DEFAULT_OPTIONS: MultitoolOptions = {
@@ -41,6 +35,7 @@ export const DEFAULT_OPTIONS: MultitoolOptions = {
   addCommas: false,
   workflowQuery: false,
   workflowBase: '',
+  textToLines: false,
 };
 
 /**
@@ -175,7 +170,8 @@ export function hasAnyOperation(options: MultitoolOptions): boolean {
     options.escapeSingle ||
     options.escapeDouble ||
     options.wrapQuotes !== 'none' ||
-    options.addCommas
+    options.addCommas ||
+    options.textToLines 
   );
 }
 
@@ -187,7 +183,17 @@ export function processInput(input: string, options: MultitoolOptions): Multitoo
     return buildWorkflowQuery(options.workflowBase, input);
   }
 
-  const lines = parseLines(input);
+  // 🔥 НОВАЯ ЛОГИКА: Если включен "Текст в столбик", разбиваем по пробелам и запятым
+  let lines: string[] = [];
+  if (options.textToLines) {
+    lines = input
+      .split(/[\s,]+/)
+      .map((s) => s.trim())
+      .filter((s) => s.length > 0);
+  } else {
+    lines = parseLines(input);
+  }
+
   if (lines.length === 0) {
     return { output: '' };
   }
