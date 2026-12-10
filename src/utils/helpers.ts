@@ -22,20 +22,49 @@ export const escapeRegex = (string: string): string => {
   return string.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 };
 
+// 🔥 УМНАЯ ЗАМЕНА ПЕРЕМЕННЫХ
+// Обрабатывает три случая для JSON-массивов/объектов:
+// 1. "{{var}}" → ["код1","код2"] (убирает кавычки вокруг переменной)
+// 2. [{{var}}] → ["код1","код2"] (убирает внешние скобки вокруг переменной)
+// 3. {{var}} → ["код1","код2"] (обычная замена)
+// Использует () => val для защиты от спецсимволов $ в данных
 export const replaceVariables = (
   text: string,
   variables: KeyValuePair[]
 ): string => {
   if (!text) return text;
   let result = text;
+
   const sortedVars = [...variables]
     .filter(v => v.enabled && v.key)
     .sort((a, b) => b.key.length - a.key.length);
+
   sortedVars.forEach(variable => {
     const escapedKey = escapeRegex(variable.key.trim());
-    const regex = new RegExp(`{{${escapedKey}}}`, 'g');
-    result = result.replace(regex, variable.value);
+    const val = variable.value.trim();
+
+    // Если значение — JSON-массив или JSON-объект
+    const isJsonStructure =
+      (val.startsWith('[') && val.endsWith(']')) ||
+      (val.startsWith('{') && val.endsWith('}'));
+
+    if (isJsonStructure) {
+      // 1. Заменяем "{{var}}" (в кавычках) на сырой JSON без кавычек
+      //    "codes": "{{sgtin}}" → "codes": ["код1","код2"]
+      const quotedRegex = new RegExp(`"\\{\\{\\s*${escapedKey}\\s*\\}\\}"`, 'g');
+      result = result.replace(quotedRegex, () => val);
+
+      // 2. Заменяем [{{var}}] (в скобках) на сырой JSON без скобок
+      //    "codes": [{{sgtin}}] → "codes": ["код1","код2"]
+      const bracketRegex = new RegExp(`\\[\\s*\\{\\{\\s*${escapedKey}\\s*\\}\\}\\s*\\]`, 'g');
+      result = result.replace(bracketRegex, () => val);
+    }
+
+    // 3. Обычная замена {{var}} (если ещё осталась)
+    const normalRegex = new RegExp(`\\{\\{\\s*${escapedKey}\\s*\\}\\}`, 'g');
+    result = result.replace(normalRegex, () => val);
   });
+
   return result;
 };
 
@@ -128,29 +157,19 @@ export const isVariableResolved = (
 };
 
 // ============ Postman Import Helpers ============
-
-/**
- * Определяет тип файла Postman по его содержимому.
- */
 export const detectPostmanFileType = (data: any): ImportFileType => {
   if (!data || typeof data !== 'object') return 'unknown';
-
   if (data._postman_variable_scope === 'environment') return 'environment';
   if (data._postman_variable_scope === 'globals') return 'globals';
-
   if (data.info && typeof data.info.schema === 'string' && data.info.schema.includes('collection')) {
     return 'collection';
   }
   if (Array.isArray(data.item) && data.info?.name) {
     return 'collection';
   }
-
   return 'unknown';
 };
 
-/**
- * Конвертирует Postman Environment во внутренний формат приложения.
- */
 export const convertPostmanEnvToApp = (postmanEnv: PostmanEnvironmentFile): Environment => {
   return {
     id: generateId(),
@@ -164,9 +183,6 @@ export const convertPostmanEnvToApp = (postmanEnv: PostmanEnvironmentFile): Envi
   };
 };
 
-/**
- * Конвертирует Postman Globals в массив KeyValuePair.
- */
 export const convertPostmanGlobalsToApp = (
   postmanGlobals: PostmanEnvironmentFile
 ): KeyValuePair[] => {
@@ -178,9 +194,6 @@ export const convertPostmanGlobalsToApp = (
   }));
 };
 
-/**
- * Мерджит новые глобальные переменные с существующими.
- */
 export const mergeGlobals = (
   existing: KeyValuePair[],
   incoming: KeyValuePair[]
@@ -202,19 +215,12 @@ export const mergeGlobals = (
   return Array.from(map.values());
 };
 
-// ============ Postman Collection → Collection (с папками) ============
-
-/**
- * Рекурсивно парсит Postman items в папки + запросы.
- */
 const parsePostmanItems = (
   items: any[]
 ): { folders: CollectionFolder[]; requests: HttpRequest[] } => {
   const folders: CollectionFolder[] = [];
   const requests: HttpRequest[] = [];
-
   items.forEach((item: any) => {
-    // Папка (есть item[])
     if (Array.isArray(item.item)) {
       const parsed = parsePostmanItems(item.item);
       folders.push({
@@ -225,23 +231,17 @@ const parsePostmanItems = (
       });
       return;
     }
-
-    // Запрос
     if (item.request) {
       const req = item.request;
       const url = typeof req.url === 'string'
         ? req.url
         : req.url?.raw || '';
-
-      // Headers
       const headers: KeyValuePair[] = (req.header || []).map((h: any) => ({
         id: generateId(),
         key: h.key || '',
         value: h.value || '',
         enabled: h.disabled !== true,
       }));
-
-      // Query params
       const queryParams: KeyValuePair[] = (
         (typeof req.url === 'object' ? req.url?.query : null) || []
       ).map((q: any) => ({
@@ -250,8 +250,6 @@ const parsePostmanItems = (
         value: q.value || '',
         enabled: q.disabled !== true,
       }));
-
-      // Body
       let body: RequestBody = { type: 'none', content: '' };
       if (req.body) {
         if (req.body.mode === 'raw') {
@@ -293,8 +291,6 @@ const parsePostmanItems = (
           };
         }
       }
-
-      // Auth
       let auth: RequestAuth | undefined;
       if (req.auth) {
         if (req.auth.type === 'bearer') {
@@ -312,11 +308,8 @@ const parsePostmanItems = (
           auth = { type: 'apikey', apiKey: key, apiValue: value, addTo };
         }
       }
-
-      // Scripts
       const preRequestScript = item.event?.find((e: any) => e.listen === 'prerequest')?.script?.exec?.join('\n') || '';
       const testScript = item.event?.find((e: any) => e.listen === 'test')?.script?.exec?.join('\n') || '';
-
       requests.push({
         id: generateId(),
         name: item.name || 'Untitled Request',
@@ -332,13 +325,9 @@ const parsePostmanItems = (
       });
     }
   });
-
   return { folders, requests };
 };
 
-/**
- * Конвертирует Postman Collection в формат приложения (с папками).
- */
 export const convertPostmanCollectionToApp = (data: any): Collection => {
   const parsed = parsePostmanItems(data.item || []);
   return {
@@ -349,12 +338,6 @@ export const convertPostmanCollectionToApp = (data: any): Collection => {
   };
 };
 
-// ============ Fuzzy Search (триграммы) ============
-
-/**
- * Разбивает строку на триграммы (3-символьные последовательности).
- * Нормализует: приводит к нижнему регистру, заменяет множественные пробелы.
- */
 export function trigrams(s: string): Set<string> {
   const normalized = ' ' + s.toLowerCase().replace(/\s+/g, ' ').trim() + ' ';
   const result = new Set<string>();
@@ -364,10 +347,6 @@ export function trigrams(s: string): Set<string> {
   return result;
 }
 
-/**
- * Коэффициент Жаккара для триграмм: |A ∩ B| / |A ∪ B|.
- * Возвращает 0..1.
- */
 function jaccard(a: Set<string>, b: Set<string>): number {
   if (a.size === 0 || b.size === 0) return 0;
   let intersection = 0;
@@ -376,42 +355,23 @@ function jaccard(a: Set<string>, b: Set<string>): number {
   return union === 0 ? 0 : intersection / union;
 }
 
-/**
- * Оценка схожести поискового запроса с целевой строкой.
- * Возвращает score >= 0 (чем больше, тем лучше).
- *
- * Логика:
- * - Точное совпадение строки — 1000
- * - Совпадение с начала — 500+
- * - Подстрока — 200+
- * - Fuzzy по триграммам (Jaccard >= 0.3) — 30..100
- */
 export function fuzzyScore(query: string, target: string): number {
   if (!query || !target) return 0;
   const q = query.toLowerCase().trim();
   const t = target.toLowerCase();
-
   if (t === q) return 1000;
-
   if (t.startsWith(q)) return 500 + q.length * 2;
-
   const idx = t.indexOf(q);
   if (idx >= 0) {
     return 200 + (1 - idx / t.length) * 100 + q.length * 2;
   }
-
   const qTri = trigrams(q);
   const tTri = trigrams(t);
   const sim = jaccard(qTri, tTri);
-
   if (sim < 0.3) return 0;
-
   return sim * 100;
 }
 
-/**
- * Результат поиска по запросам.
- */
 export interface RequestSearchResult {
   collectionId: string;
   collectionName: string;
@@ -422,9 +382,6 @@ export interface RequestSearchResult {
   matchedField: 'request' | 'collection' | 'folder';
 }
 
-/**
- * Рекурсивно собирает запросы из дерева папок.
- */
 function collectRequests(
   folders: CollectionFolder[],
   collectionId: string,
@@ -449,11 +406,6 @@ function collectRequests(
   }
 }
 
-/**
- * Полнотекстовый fuzzy-поиск по запросам.
- * Ищет в: имени запроса, URL, методе, имени коллекции, пути папки.
- * Возвращает отсортированный по score список (top `limit`).
- */
 export function searchRequests(
   collections: Collection[],
   query: string,
@@ -461,9 +413,7 @@ export function searchRequests(
 ): RequestSearchResult[] {
   if (!query || query.trim().length < 3) return [];
   const q = query.trim();
-
   const allRequests: RequestSearchResult[] = [];
-
   for (const collection of collections) {
     for (const req of collection.requests) {
       allRequests.push({
@@ -478,7 +428,6 @@ export function searchRequests(
     }
     collectRequests(collection.folders, collection.id, collection.name, '', allRequests);
   }
-
   const scored = allRequests
     .map((item) => {
       const nameScore = fuzzyScore(q, item.request.name);
@@ -486,14 +435,11 @@ export function searchRequests(
       const methodScore = fuzzyScore(q, item.request.method) * 0.3;
       const collectionScore = fuzzyScore(q, item.collectionName) * 0.5;
       const folderScore = item.folderPath ? fuzzyScore(q, item.folderPath) * 0.5 : 0;
-
       const best = Math.max(nameScore, urlScore, methodScore, collectionScore, folderScore);
       if (best === 0) return null;
-
       let matchedField: 'request' | 'collection' | 'folder' = 'request';
       if (best === collectionScore && collectionScore > nameScore) matchedField = 'collection';
       else if (best === folderScore && folderScore > nameScore) matchedField = 'folder';
-
       return {
         ...item,
         score: best + nameScore * 0.3,
@@ -503,6 +449,5 @@ export function searchRequests(
     .filter((x): x is RequestSearchResult => x !== null)
     .sort((a, b) => b.score - a.score)
     .slice(0, limit);
-
   return scored;
 }

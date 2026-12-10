@@ -64,7 +64,6 @@ const buildVariables = (
   overrides: RunnerVars
 ): KeyValuePair[] => {
   const result: KeyValuePair[] = [];
-
   baseGlobals
     .filter(v => v.enabled)
     .forEach(v => {
@@ -77,7 +76,6 @@ const buildVariables = (
       result.push({ id: 'script_g_' + key, key, value, enabled: true });
     }
   });
-
   baseEnv
     .filter(v => v.enabled)
     .forEach(v => {
@@ -90,13 +88,11 @@ const buildVariables = (
       result.push({ id: 'script_e_' + key, key, value, enabled: true });
     }
   });
-
   dataVars.forEach(v => {
     const idx = result.findIndex(r => r.key === v.key);
     if (idx >= 0) result[idx] = { ...result[idx], value: v.value };
     else result.push(v);
   });
-
   return result;
 };
 
@@ -186,11 +182,9 @@ export const CollectionRunner: React.FC<CollectionRunnerProps> = ({
   const [totalIterations, setTotalIterations] = useState(0);
   const [selectedError, setSelectedError] = useState<RunResult | null>(null);
   const [copyFeedback, setCopyFeedback] = useState<string | null>(null);
-
   const isCancelledRef = useRef(false);
   const abortControllerRef = useRef<AbortController | null>(null);
   const onErrorRef = useRef(onError);
-
   const environmentsRef = useRef(environments);
   const globalVariablesRef = useRef(globalVariables);
   const activeEnvIdRef = useRef(activeEnvId);
@@ -283,7 +277,6 @@ export const CollectionRunner: React.FC<CollectionRunnerProps> = ({
     if (!finalScript.trim()) return null;
 
     const allVars = [...globals, ...envVars, ...dataVars];
-
     const requestHeaders: Record<string, string> = {};
     request.headers.filter(h => h.enabled && h.key).forEach(h => {
       requestHeaders[h.key] = replaceVariables(h.value, allVars);
@@ -306,10 +299,8 @@ export const CollectionRunner: React.FC<CollectionRunnerProps> = ({
       iterationCount
     );
     context.request.headers = requestHeaders;
-
     const runner = new ScriptRunner(context);
     const processedScript = replaceVariablesInScript(finalScript, allVars);
-
     return await runner.runScript(processedScript, response || undefined);
   }, []);
 
@@ -323,15 +314,14 @@ export const CollectionRunner: React.FC<CollectionRunnerProps> = ({
     const envsNow = environmentsRef.current;
     const globalsNow = globalVariablesRef.current;
     const envIdNow = activeEnvIdRef.current;
-
     const activeEnv = envsNow.find(e => e.id === envIdNow);
     const baseEnvVars = activeEnv?.variables.filter(v => v.enabled) || [];
     const baseGlobals = globalsNow.filter(v => v.enabled);
     const dataRows = parsedData.length > 0 ? parsedData.slice(0, iterations) : Array(iterations).fill({});
     const totalRequests = requests.length;
     const effectiveIterations = dataRows.length;
-
     const tokenVar = baseEnvVars.find(v => v.key === 'token');
+
     console.log('[Runner] START', {
       envsCount: envsNow.length,
       activeEnvId: envIdNow,
@@ -347,19 +337,22 @@ export const CollectionRunner: React.FC<CollectionRunnerProps> = ({
     iterationLoop:
     for (let i = 0; i < effectiveIterations; i++) {
       if (isCancelledRef.current) break;
-
       setCurrentIteration(i + 1);
       const rowData = dataRows[i];
-      const dataVars: KeyValuePair[] = Object.entries(rowData).map(([key, value]) => ({
-        id: generateId(), key, value: String(value), enabled: true,
-      }));
+
+      // 🔥 ИДЕАЛЬНАЯ ОБРАБОТКА МАССИВА: превращаем массив в JSON-строку
+      const dataVars: KeyValuePair[] = Object.entries(rowData).map(([key, value]) => {
+        let finalValue = String(value);
+        if (Array.isArray(value)) {
+          finalValue = JSON.stringify(value);
+        }
+        return { id: generateId(), key, value: finalValue, enabled: true };
+      });
 
       let j = 0;
       let flowJumps = 0;
-
       while (j < totalRequests) {
         if (isCancelledRef.current) break;
-
         if (flowJumps > MAX_FLOW_JUMPS) {
           const newResult: RunResult = {
             iteration: i + 1,
@@ -378,7 +371,6 @@ export const CollectionRunner: React.FC<CollectionRunnerProps> = ({
         }
 
         const req = requests[j];
-
         let attempt = 0;
         let accumulatedLogs: string[] = [];
         let skipThisRequest = false;
@@ -386,8 +378,8 @@ export const CollectionRunner: React.FC<CollectionRunnerProps> = ({
 
         while (attempt <= MAX_SCRIPT_RETRIES) {
           const startTime = Date.now();
-
           let preRequestResult: ScriptExecutionResult | null = null;
+
           if (req.scripts?.preRequest?.trim()) {
             preRequestResult = await runScript(
               'preRequest',
@@ -403,7 +395,6 @@ export const CollectionRunner: React.FC<CollectionRunnerProps> = ({
             if (preRequestResult) {
               accumulatedLogs = [...accumulatedLogs, ...(preRequestResult.logs || [])];
               runnerVars = mergeChanges(runnerVars, preRequestResult);
-
               if (preRequestResult.error) {
                 accumulatedLogs.push(`[Pre-request error] ${preRequestResult.error}`);
                 const newResult: RunResult = {
@@ -426,7 +417,6 @@ export const CollectionRunner: React.FC<CollectionRunnerProps> = ({
                 skipThisRequest = true;
                 break;
               }
-
               if (preRequestResult.skipped) {
                 accumulatedLogs.push('[Pre-request] Request skipped by script');
                 const newResult: RunResult = {
@@ -480,26 +470,22 @@ export const CollectionRunner: React.FC<CollectionRunnerProps> = ({
             };
 
             let url = processedReq.url;
-const queryParams = parseKeyValuePairs(processedReq.queryParams);
-const urlSearchParams = new URLSearchParams(url.split('?')[1] || '');
-
-// 🔥 Подстановка Path Variables (:var)
-const pathVariables = processedReq.queryParams.filter((p: any) => p.enabled && p.key);
-pathVariables.forEach(({ key, value }: any) => {
-  const placeholder = `:${key}`;
-  if (url.includes(placeholder)) {
-    url = url.replace(new RegExp(placeholder, 'g'), encodeURIComponent(value));
-  } else {
-    urlSearchParams.set(key, value);
-  }
-});
-
-const queryString = urlSearchParams.toString();
-const baseUrl = url.split('?')[0];
-url = queryString ? `${baseUrl}?${queryString}` : baseUrl;
+            const queryParams = parseKeyValuePairs(processedReq.queryParams);
+            const urlSearchParams = new URLSearchParams(url.split('?')[1] || '');
+            const pathVariables = processedReq.queryParams.filter((p: any) => p.enabled && p.key);
+            pathVariables.forEach(({ key, value }: any) => {
+              const placeholder = `:${key}`;
+              if (url.includes(placeholder)) {
+                url = url.replace(new RegExp(placeholder, 'g'), encodeURIComponent(value));
+              } else {
+                urlSearchParams.set(key, value);
+              }
+            });
+            const queryString = urlSearchParams.toString();
+            const baseUrl = url.split('?')[0];
+            url = queryString ? `${baseUrl}?${queryString}` : baseUrl;
 
             const headers = parseKeyValuePairs(processedReq.headers);
-
             if (processedReq.auth) {
               const removeH = (name: string) => {
                 const lower = name.toLowerCase();
@@ -558,8 +544,12 @@ url = queryString ? `${baseUrl}?${queryString}` : baseUrl;
             if (processedReq.body.type !== 'none' && ['POST', 'PUT', 'PATCH', 'DELETE'].includes(processedReq.method)) {
               const hasManualCT = Object.keys(headers).some(k => k.toLowerCase() === 'content-type');
               if (processedReq.body.type === 'json' || processedReq.body.type === 'raw') {
-                try { config.data = JSON.parse(processedReq.body.content); }
-                catch { config.data = processedReq.body.content; }
+                // ✅ ПРОСТОЙ ПАРСИНГ — умная replaceVariables уже дала валидный JSON
+                try {
+                  config.data = JSON.parse(processedReq.body.content);
+                } catch {
+                  config.data = processedReq.body.content;
+                }
                 if (!hasManualCT) headers['Content-Type'] = 'application/json';
               } else if (processedReq.body.type === 'x-www-form-urlencoded') {
                 if (processedReq.body.form && processedReq.body.form.length > 0) {
@@ -573,20 +563,15 @@ url = queryString ? `${baseUrl}?${queryString}` : baseUrl;
               } else if (processedReq.body.type === 'form-data') {
                 if (processedReq.body.form && processedReq.body.form.length > 0) {
                   const fd = new FormData();
-                  
-                  // Текстовые поля
                   processedReq.body.form.forEach((f: any) => {
                     if (!f.enabled || !f.key) return;
                     if ((f.type || 'text') === 'text') {
                       fd.append(f.key, f.value);
                     }
                   });
-
-                  // Файлы
                   const filesToLoad = processedReq.body.form
                     .filter((f: any) => f.enabled && f.key && f.type === 'file' && f.files && f.files.length > 0)
                     .flatMap((f: any) => f.files.map((filePath: string) => ({ fieldKey: f.key, filePath })));
-
                   if (filesToLoad.length > 0 && window.electronAPI?.readFiles) {
                     const result = await window.electronAPI.readFiles(filesToLoad.map((f: any) => f.filePath));
                     if (result.success && result.files) {
@@ -600,7 +585,6 @@ url = queryString ? `${baseUrl}?${queryString}` : baseUrl;
                       accumulatedLogs.push(`[DEBUG] Ошибка чтения файлов: ${result.error}`);
                     }
                   }
-
                   config.data = fd;
                 }
               } else if (processedReq.body.type === 'graphql') {
@@ -680,10 +664,8 @@ url = queryString ? `${baseUrl}?${queryString}` : baseUrl;
               return updated.length > MAX_RESULTS ? updated.slice(-MAX_RESULTS) : updated;
             });
             break;
-
           } catch (err: any) {
             if (axios.isCancel(err)) { skipThisRequest = true; break; }
-
             if (err.response) {
               const httpResponse: HttpResponse = {
                 status: err.response.status,
@@ -693,7 +675,6 @@ url = queryString ? `${baseUrl}?${queryString}` : baseUrl;
                 time: Date.now() - startTime,
                 size: new Blob([JSON.stringify(err.response.data)]).size,
               };
-
               let testResult: ScriptExecutionResult | null = null;
               const hasTestScript = req.scripts?.test?.trim() || activeEnv?.globalTestScript?.trim();
               if (hasTestScript) {
@@ -716,7 +697,6 @@ url = queryString ? `${baseUrl}?${queryString}` : baseUrl;
                   }
                 }
               }
-
               if (testResult?.retry && attempt < MAX_SCRIPT_RETRIES) {
                 attempt++;
                 accumulatedLogs.push(`[Retry] Attempt ${attempt}/${MAX_SCRIPT_RETRIES} after pm.retryRequest() (${httpResponse.status})`);
@@ -740,26 +720,33 @@ url = queryString ? `${baseUrl}?${queryString}` : baseUrl;
                     value: replaceVariables(f.value, liveVars),
                   })),
                 },
+                auth: req.auth ? {
+                  ...req.auth,
+                  token: req.auth.token ? replaceVariables(req.auth.token, liveVars) : req.auth.token,
+                  username: req.auth.username ? replaceVariables(req.auth.username, liveVars) : req.auth.username,
+                  password: req.auth.password ? replaceVariables(req.auth.password, liveVars) : req.auth.password,
+                  apiKey: req.auth.apiKey ? replaceVariables(req.auth.apiKey, liveVars) : req.auth.apiKey,
+                  apiValue: req.auth.apiValue ? replaceVariables(req.auth.apiValue, liveVars) : req.auth.apiValue,
+                  accessToken: req.auth.accessToken ? replaceVariables(req.auth.accessToken, liveVars) : req.auth.accessToken,
+                  tokenType: req.auth.tokenType ? replaceVariables(req.auth.tokenType, liveVars) : req.auth.tokenType,
+                } : req.auth,
               };
+
               const errorHeaders = parseKeyValuePairs(processedReqForError.headers);
-let errorUrl = processedReqForError.url;
-const errorQP = parseKeyValuePairs(processedReqForError.queryParams);
-const errorSearchParams = new URLSearchParams(errorUrl.split('?')[1] || '');
-
-// 🔥 Подстановка Path Variables для ошибки
-const errorPathVars = processedReqForError.queryParams.filter((p: any) => p.enabled && p.key);
-errorPathVars.forEach(({ key, value }: any) => {
-  const placeholder = `:${key}`;
-  if (errorUrl.includes(placeholder)) {
-    errorUrl = errorUrl.replace(new RegExp(placeholder, 'g'), encodeURIComponent(value));
-  } else {
-    errorSearchParams.set(key, value);
-  }
-});
-
-const errorQueryString = errorSearchParams.toString();
-const errorBaseUrl = errorUrl.split('?')[0];
-errorUrl = errorQueryString ? `${errorBaseUrl}?${errorQueryString}` : errorBaseUrl;
+              let errorUrl = processedReqForError.url;
+              const errorSearchParams = new URLSearchParams(errorUrl.split('?')[1] || '');
+              const errorPathVars = processedReqForError.queryParams.filter((p: any) => p.enabled && p.key);
+              errorPathVars.forEach(({ key, value }: any) => {
+                const placeholder = `:${key}`;
+                if (errorUrl.includes(placeholder)) {
+                  errorUrl = errorUrl.replace(new RegExp(placeholder, 'g'), encodeURIComponent(value));
+                } else {
+                  errorSearchParams.set(key, value);
+                }
+              });
+              const errorQueryString = errorSearchParams.toString();
+              const errorBaseUrl = errorUrl.split('?')[0];
+              errorUrl = errorQueryString ? `${errorBaseUrl}?${errorQueryString}` : errorBaseUrl;
 
               const actualAuth = (err.config?.headers?.Authorization || err.config?.headers?.authorization) as string | undefined;
               if (actualAuth) {
@@ -805,7 +792,18 @@ errorUrl = errorQueryString ? `${errorBaseUrl}?${errorQueryString}` : errorBaseU
                   value: replaceVariables(f.value, liveVars),
                 })),
               },
+              auth: req.auth ? {
+                ...req.auth,
+                token: req.auth.token ? replaceVariables(req.auth.token, liveVars) : req.auth.token,
+                username: req.auth.username ? replaceVariables(req.auth.username, liveVars) : req.auth.username,
+                password: req.auth.password ? replaceVariables(req.auth.password, liveVars) : req.auth.password,
+                apiKey: req.auth.apiKey ? replaceVariables(req.auth.apiKey, liveVars) : req.auth.apiKey,
+                apiValue: req.auth.apiValue ? replaceVariables(req.auth.apiValue, liveVars) : req.auth.apiValue,
+                accessToken: req.auth.accessToken ? replaceVariables(req.auth.accessToken, liveVars) : req.auth.accessToken,
+                tokenType: req.auth.tokenType ? replaceVariables(req.auth.tokenType, liveVars) : req.auth.tokenType,
+              } : req.auth,
             };
+
             const errorHeaders = parseKeyValuePairs(processedReqForError.headers);
             let errorUrl = processedReqForError.url;
             const errorQP = parseKeyValuePairs(processedReqForError.queryParams);
@@ -863,7 +861,6 @@ errorUrl = errorQueryString ? `${errorBaseUrl}?${errorQueryString}` : errorBaseU
         } else if (!isCancelledRef.current) {
           await new Promise(resolve => setTimeout(resolve, 0));
         }
-
         j++;
       }
     }
@@ -917,7 +914,6 @@ errorUrl = errorQueryString ? `${errorBaseUrl}?${errorQueryString}` : errorBaseU
                     <p className="text-xs text-gray-500 mt-1.5">* Будет выполнено {Math.min(iterations, parsedData.length)} итераций по файлу</p>
                   )}
                 </div>
-
                 <div>
                   <label className="block text-xs font-medium text-gray-400 mb-1.5 uppercase tracking-wider">Задержка (мс)</label>
                   <input
@@ -926,7 +922,6 @@ errorUrl = errorQueryString ? `${errorBaseUrl}?${errorQueryString}` : errorBaseU
                     className="w-full px-3 py-2 bg-[#2d2d2d] border border-[rgba(255,255,255,0.08)] rounded-lg text-sm focus:outline-none focus:border-gray-500 focus:ring-2 focus:ring-gray-500/20 transition-all"
                   />
                 </div>
-
                 <div>
                   <label className="block text-xs font-medium text-gray-400 mb-1.5 uppercase tracking-wider">Файл данных</label>
                   <label className="flex items-center justify-center w-full px-3 py-4 border-2 border-dashed border-[rgba(255,255,255,0.15)] rounded-lg cursor-pointer hover:border-gray-500/50 hover:bg-gray-500/5 transition-all">
@@ -942,7 +937,6 @@ errorUrl = errorQueryString ? `${errorBaseUrl}?${errorQueryString}` : errorBaseU
                     </p>
                   )}
                 </div>
-
                 <div className="p-3 bg-blue-500/5 border border-blue-500/20 rounded-lg">
                   <p className="text-[10px] text-blue-400 leading-relaxed">
                     💡 Pre-request и Tests скрипты выполняются автоматически на каждой итерации.
@@ -950,7 +944,6 @@ errorUrl = errorQueryString ? `${errorBaseUrl}?${errorQueryString}` : errorBaseU
                     Поддерживается <code className="font-mono">pm.execution.setNextRequest()</code> для управления потоком.
                   </p>
                 </div>
-
                 <button
                   onClick={startRun}
                   className="w-full flex items-center justify-center gap-2 px-4 py-2 bg-gradient-to-b from-blue-500 to-blue-700 hover:from-blue-400 hover:to-blue-600 rounded-lg text-sm transition-all text-white font-medium shadow-lg shadow-blue-500/30 border border-blue-400/30 active:translate-y-0.5"
@@ -964,7 +957,6 @@ errorUrl = errorQueryString ? `${errorBaseUrl}?${errorQueryString}` : errorBaseU
                   <div className="text-3xl font-bold text-gray-200 mb-1">{currentIteration} / {totalIterations}</div>
                   <div className="text-xs text-gray-400 uppercase tracking-wider">Текущая итерация</div>
                 </div>
-
                 <div>
                   <div className="flex justify-between text-xs text-gray-400 mb-1.5">
                     <span>Прогресс</span>
@@ -974,7 +966,6 @@ errorUrl = errorQueryString ? `${errorBaseUrl}?${errorQueryString}` : errorBaseU
                     <div className="h-full bg-gradient-to-r from-gray-500 to-gray-600 transition-all duration-300" style={{ width: `${progress}%` }}></div>
                   </div>
                 </div>
-
                 <div className="grid grid-cols-2 gap-2">
                   <div className="p-3 bg-emerald-500/10 border border-emerald-500/30 rounded-lg">
                     <div className="flex items-center gap-1.5 mb-1">
@@ -991,7 +982,6 @@ errorUrl = errorQueryString ? `${errorBaseUrl}?${errorQueryString}` : errorBaseU
                     <div className="text-xl font-bold text-red-400">{failCount}</div>
                   </div>
                 </div>
-
                 <button
                   onClick={stopRun}
                   className="w-full flex items-center justify-center gap-2 px-4 py-2 bg-gradient-to-b from-red-500 to-red-700 hover:from-red-400 hover:to-red-600 rounded-lg text-sm transition-all text-white font-medium shadow-lg shadow-red-500/30 border border-red-400/30 active:translate-y-0.5"
@@ -1014,15 +1004,11 @@ errorUrl = errorQueryString ? `${errorBaseUrl}?${errorQueryString}` : errorBaseU
                   <p className="text-sm">Нажмите "Запустить" для начала</p>
                 </div>
               )}
-
               {results.map((result, index) => (
                 <div
                   key={index}
                   onDoubleClick={() => handleRowDoubleClick(result)}
-                  className={`flex items-center gap-3 p-3 rounded-lg border transition-all ${result.success
-                    ? 'bg-emerald-500/5 border-emerald-500/20 hover:bg-emerald-500/10'
-                    : 'bg-red-500/5 border-red-500/20 hover:bg-red-500/10 cursor-pointer'
-                    }`}
+                  className={`flex items-center gap-3 p-3 rounded-lg border transition-all ${result.success ? 'bg-emerald-500/5 border-emerald-500/20 hover:bg-emerald-500/10' : 'bg-red-500/5 border-red-500/20 hover:bg-red-500/10 cursor-pointer'}`}
                   title={!result.success ? 'Двойной клик для подробностей' : ''}
                 >
                   {result.success ? (
@@ -1047,11 +1033,7 @@ errorUrl = errorQueryString ? `${errorBaseUrl}?${errorQueryString}` : errorBaseU
                     )}
                     {result.testResults && result.testResults.length > 0 && (
                       <div className="text-[10px] mt-0.5 flex items-center gap-1">
-                        <span className={
-                          result.testResults.some(t => !t.passed)
-                            ? 'text-red-400'
-                            : 'text-emerald-400'
-                        }>
+                        <span className={result.testResults.some(t => !t.passed) ? 'text-red-400' : 'text-emerald-400'}>
                           Tests: {result.testResults.filter(t => t.passed).length}/{result.testResults.length}
                         </span>
                       </div>
@@ -1065,7 +1047,6 @@ errorUrl = errorQueryString ? `${errorBaseUrl}?${errorQueryString}` : errorBaseU
                   </div>
                 </div>
               ))}
-
               {isRunning && (
                 <div className="flex items-center gap-3 p-3 bg-gray-500/10 rounded-lg border border-gray-500/30 animate-pulse">
                   <Loader2 size={18} className="text-gray-400 shrink-0 animate-spin" />
@@ -1156,10 +1137,7 @@ const ErrorDetailModal: React.FC<ErrorDetailModalProps> = ({ result, onClose, co
             <button
               key={tab.id}
               onClick={() => setActiveSection(tab.id as any)}
-              className={`flex items-center gap-2 px-4 py-2.5 text-xs font-medium transition-all ${activeSection === tab.id
-                ? 'text-gray-200 bg-[#2d2d2d] border-b-2 border-gray-400'
-                : 'text-gray-500 hover:text-gray-300 hover:bg-white/5'
-                }`}
+              className={`flex items-center gap-2 px-4 py-2.5 text-xs font-medium transition-all ${activeSection === tab.id ? 'text-gray-200 bg-[#2d2d2d] border-b-2 border-gray-400' : 'text-gray-500 hover:text-gray-300 hover:bg-white/5'}`}
             >
               {tab.icon}
               {tab.label}
@@ -1179,7 +1157,6 @@ const ErrorDetailModal: React.FC<ErrorDetailModalProps> = ({ result, onClose, co
                   </div>
                 </div>
               </div>
-
               <div className="p-4 bg-emerald-500/5 border border-emerald-500/20 rounded-lg">
                 <div className="flex items-start gap-3">
                   <CheckCircle size={18} className="text-emerald-400 shrink-0 mt-0.5" />
@@ -1189,7 +1166,6 @@ const ErrorDetailModal: React.FC<ErrorDetailModalProps> = ({ result, onClose, co
                   </div>
                 </div>
               </div>
-
               <div className="grid grid-cols-2 gap-3">
                 <div className="p-3 bg-[#2d2d2d] rounded-lg border border-[rgba(255,255,255,0.08)]">
                   <div className="text-[10px] text-gray-500 uppercase tracking-wider mb-1">Метод</div>
@@ -1204,14 +1180,13 @@ const ErrorDetailModal: React.FC<ErrorDetailModalProps> = ({ result, onClose, co
                   <div className="text-xs font-mono text-gray-300 break-all">{result.requestUrl || 'N/A'}</div>
                 </div>
               </div>
-
               {result.requestData && Object.keys(result.requestData).length > 0 && (
                 <div className="p-3 bg-[#2d2d2d] rounded-lg border border-[rgba(255,255,255,0.08)]">
                   <div className="text-[10px] text-gray-500 uppercase tracking-wider mb-2">Данные итерации</div>
                   <div className="space-y-1">
                     {Object.entries(result.requestData).map(([key, value]) => (
                       <div key={key} className="flex items-center gap-2 text-xs">
-                        <span className="text-indigo-400 font-mono min-w-[100px]">{key}:</span>
+                        <span className="text-indigo-400 font-mono min-w-[100px]">{key}: </span>
                         <span className="text-gray-300 font-mono break-all">{String(value)}</span>
                       </div>
                     ))}
@@ -1234,7 +1209,6 @@ const ErrorDetailModal: React.FC<ErrorDetailModalProps> = ({ result, onClose, co
                   {result.requestMethod} {result.requestUrl || 'N/A'}
                 </div>
               </div>
-
               {result.requestHeaders && Object.keys(result.requestHeaders).length > 0 && (
                 <div>
                   <div className="flex items-center justify-between mb-2">
@@ -1246,14 +1220,13 @@ const ErrorDetailModal: React.FC<ErrorDetailModalProps> = ({ result, onClose, co
                   <div className="p-3 bg-[#2d2d2d] rounded-lg border border-[rgba(255,255,255,0.08)] space-y-1 max-h-[200px] overflow-y-auto">
                     {Object.entries(result.requestHeaders).map(([key, value]) => (
                       <div key={key} className="flex gap-2 text-xs">
-                        <span className="text-indigo-400 font-mono min-w-[140px] shrink-0">{key}:</span>
+                        <span className="text-indigo-400 font-mono min-w-[140px] shrink-0">{key}: </span>
                         <span className="text-gray-300 font-mono break-all">{String(value)}</span>
                       </div>
                     ))}
                   </div>
                 </div>
               )}
-
               {result.requestBody && (
                 <div>
                   <div className="flex items-center justify-between mb-2">
@@ -1283,14 +1256,13 @@ const ErrorDetailModal: React.FC<ErrorDetailModalProps> = ({ result, onClose, co
                   <div className="p-3 bg-[#2d2d2d] rounded-lg border border-[rgba(255,255,255,0.08)] space-y-1 max-h-[150px] overflow-y-auto">
                     {Object.entries(result.responseHeaders).map(([key, value]) => (
                       <div key={key} className="flex gap-2 text-xs">
-                        <span className="text-indigo-400 font-mono min-w-[140px] shrink-0">{key}:</span>
+                        <span className="text-indigo-400 font-mono min-w-[140px] shrink-0">{key}: </span>
                         <span className="text-gray-300 font-mono break-all">{String(value)}</span>
                       </div>
                     ))}
                   </div>
                 </div>
               )}
-
               {result.responseData && (
                 <div>
                   <div className="flex items-center justify-between mb-2">
@@ -1304,7 +1276,6 @@ const ErrorDetailModal: React.FC<ErrorDetailModalProps> = ({ result, onClose, co
                   </pre>
                 </div>
               )}
-
               {!result.responseData && !result.responseHeaders && (
                 <div className="text-center text-gray-500 py-8">
                   <MessageSquare size={32} className="mx-auto mb-2 opacity-30" />
@@ -1322,8 +1293,7 @@ const ErrorDetailModal: React.FC<ErrorDetailModalProps> = ({ result, onClose, co
                   <div className="text-xs font-semibold text-gray-400 uppercase tracking-wider mb-2">Tests</div>
                   <div className="space-y-1.5">
                     {result.testResults.map((t, i) => (
-                      <div key={i} className={`flex items-start gap-2 p-2 rounded text-xs ${t.passed ? 'bg-emerald-500/10 text-emerald-400' : 'bg-red-500/10 text-red-400'
-                        }`}>
+                      <div key={i} className={`flex items-start gap-2 p-2 rounded text-xs ${t.passed ? 'bg-emerald-500/10 text-emerald-400' : 'bg-red-500/10 text-red-400'}`}>
                         {t.passed ? <CheckCircle size={12} className="shrink-0 mt-0.5" /> : <XCircle size={12} className="shrink-0 mt-0.5" />}
                         <div className="flex-1 min-w-0">
                           <div className="font-medium">{t.name}</div>
@@ -1334,24 +1304,19 @@ const ErrorDetailModal: React.FC<ErrorDetailModalProps> = ({ result, onClose, co
                   </div>
                 </div>
               )}
-
               {result.scriptLogs && result.scriptLogs.length > 0 && (
                 <div>
                   <div className="text-xs font-semibold text-gray-400 uppercase tracking-wider mb-2">Console Logs</div>
                   <div className="space-y-1">
                     {result.scriptLogs.map((log, i) => (
-                      <div key={i} className={`text-[11px] font-mono px-2 py-1 rounded break-all ${log.startsWith('[DEBUG]')
-                          ? 'text-amber-300 bg-amber-500/5 border border-amber-500/20'
-                          : 'text-gray-300 bg-[#252525]'
-                        }`}>
-                        <span className="text-gray-600 mr-1">[{i + 1}]</span>
+                      <div key={i} className={`text-[11px] font-mono px-2 py-1 rounded break-all ${log.startsWith('[DEBUG]') ? 'text-amber-300 bg-amber-500/5 border border-amber-500/20' : 'text-gray-300 bg-[#252525]'}`}>
+                        <span className="text-gray-600 mr-1">[{i + 1}] </span>
                         {log}
                       </div>
                     ))}
                   </div>
                 </div>
               )}
-
               {!hasScripts && (
                 <div className="text-center text-gray-500 py-8">
                   <MessageSquare size={32} className="mx-auto mb-2 opacity-30" />
