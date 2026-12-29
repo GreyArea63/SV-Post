@@ -24,9 +24,9 @@ export const escapeRegex = (string: string): string => {
 
 // 🔥 УМНАЯ ЗАМЕНА ПЕРЕМЕННЫХ
 // Обрабатывает три случая для JSON-массивов/объектов:
-// 1. "{{var}}" → ["код1","код2"] (убирает кавычки вокруг переменной)
-// 2. [{{var}}] → ["код1","код2"] (убирает внешние скобки вокруг переменной)
-// 3. {{var}} → ["код1","код2"] (обычная замена)
+// 1.  "{{var}} " → [ "код1 ", "код2 "] (убирает кавычки вокруг переменной)
+// 2. [{{var}}] → [ "код1 ", "код2 "] (убирает внешние скобки вокруг переменной)
+// 3. {{var}} → [ "код1 ", "код2 "] (обычная замена)
 // Использует () => val для защиты от спецсимволов $ в данных
 export const replaceVariables = (
   text: string,
@@ -34,35 +34,57 @@ export const replaceVariables = (
 ): string => {
   if (!text) return text;
   let result = text;
-
   const sortedVars = [...variables]
     .filter(v => v.enabled && v.key)
     .sort((a, b) => b.key.length - a.key.length);
-
   sortedVars.forEach(variable => {
     const escapedKey = escapeRegex(variable.key.trim());
     const val = variable.value.trim();
-
     // Если значение — JSON-массив или JSON-объект
     const isJsonStructure =
       (val.startsWith('[') && val.endsWith(']')) ||
       (val.startsWith('{') && val.endsWith('}'));
-
     if (isJsonStructure) {
       // 1. Заменяем "{{var}}" (в кавычках) на сырой JSON без кавычек
       //    "codes": "{{sgtin}}" → "codes": ["код1","код2"]
       const quotedRegex = new RegExp(`"\\{\\{\\s*${escapedKey}\\s*\\}\\}"`, 'g');
       result = result.replace(quotedRegex, () => val);
-
       // 2. Заменяем [{{var}}] (в скобках) на сырой JSON без скобок
       //    "codes": [{{sgtin}}] → "codes": ["код1","код2"]
       const bracketRegex = new RegExp(`\\[\\s*\\{\\{\\s*${escapedKey}\\s*\\}\\}\\s*\\]`, 'g');
       result = result.replace(bracketRegex, () => val);
     }
-
     // 3. Обычная замена {{var}} (если ещё осталась)
     const normalRegex = new RegExp(`\\{\\{\\s*${escapedKey}\\s*\\}\\}`, 'g');
     result = result.replace(normalRegex, () => val);
+  });
+  return result;
+};
+
+// 🔥 НОВАЯ ФУНКЦИЯ: Умная замена с поддержкой синтаксиса {var} для dataVars и {{var}} для variables
+export const replaceSmartVariables = (
+  text: string,
+  variables: KeyValuePair[],
+  dataVars: KeyValuePair[]
+): string => {
+  if (!text) return text;
+  let result = text;
+
+  // 1. Обработка DATA переменных: {переменная}
+  // Одинарные скобки. Если переменная массив, мы убираем кавычки вокруг неё.
+  dataVars.filter(v => v.enabled && v.key).forEach(v => {
+    const escapedKey = escapeRegex(v.key.trim());
+    
+    // Ищем {var}, но не {{var}} (используем negative lookbehind и lookahead)
+    const regex = new RegExp(`(?<!\\{)\\{${escapedKey}\\}(?!\\})`, 'g');
+    result = result.replace(regex, v.value);
+  });
+
+  // 2. Обработка ENV переменных: {{переменная}}
+  variables.filter(v => v.enabled && v.key).forEach(v => {
+    const escapedKey = escapeRegex(v.key.trim());
+    const regex = new RegExp(`\\{\\{\\s*${escapedKey}\\s*\\}\\}`, 'g');
+    result = result.replace(regex, v.value);
   });
 
   return result;
@@ -325,7 +347,7 @@ const parsePostmanItems = (
       });
     }
   });
-  return { folders, requests };
+  return { folders, requests }; 
 };
 
 export const convertPostmanCollectionToApp = (data: any): Collection => {

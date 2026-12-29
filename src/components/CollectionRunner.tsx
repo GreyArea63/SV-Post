@@ -6,7 +6,7 @@ import {
 } from 'lucide-react';
 import { HttpRequest, Environment, KeyValuePair, HttpResponse, ScriptExecutionResult } from '../types';
 import { parseCSV } from '../utils/csvParser';
-import { generateId, replaceVariables, parseKeyValuePairs } from '../utils/helpers';
+import { generateId, replaceSmartVariables, parseKeyValuePairs } from '../utils/helpers';
 import {
   ScriptRunner,
   createScriptContext,
@@ -182,6 +182,7 @@ export const CollectionRunner: React.FC<CollectionRunnerProps> = ({
   const [totalIterations, setTotalIterations] = useState(0);
   const [selectedError, setSelectedError] = useState<RunResult | null>(null);
   const [copyFeedback, setCopyFeedback] = useState<string | null>(null);
+  
   const isCancelledRef = useRef(false);
   const abortControllerRef = useRef<AbortController | null>(null);
   const onErrorRef = useRef(onError);
@@ -279,16 +280,16 @@ export const CollectionRunner: React.FC<CollectionRunnerProps> = ({
     const allVars = [...globals, ...envVars, ...dataVars];
     const requestHeaders: Record<string, string> = {};
     request.headers.filter(h => h.enabled && h.key).forEach(h => {
-      requestHeaders[h.key] = replaceVariables(h.value, allVars);
+      requestHeaders[h.key] = replaceSmartVariables(h.value, [...globals, ...envVars], dataVars);
     });
 
     const context = createScriptContext(
       {
         ...request,
-        url: replaceVariables(request.url, allVars),
+        url: replaceSmartVariables(request.url, [...globals, ...envVars], dataVars),
         headers: request.headers.map(h => ({
           ...h,
-          value: replaceVariables(h.value, allVars),
+          value: replaceSmartVariables(h.value, [...globals, ...envVars], dataVars),
         })),
       },
       response,
@@ -299,6 +300,7 @@ export const CollectionRunner: React.FC<CollectionRunnerProps> = ({
       iterationCount
     );
     context.request.headers = requestHeaders;
+
     const runner = new ScriptRunner(context);
     const processedScript = replaceVariablesInScript(finalScript, allVars);
     return await runner.runScript(processedScript, response || undefined);
@@ -339,18 +341,19 @@ export const CollectionRunner: React.FC<CollectionRunnerProps> = ({
       if (isCancelledRef.current) break;
       setCurrentIteration(i + 1);
       const rowData = dataRows[i];
-
+      
       // 🔥 ИДЕАЛЬНАЯ ОБРАБОТКА МАССИВА: превращаем массив в JSON-строку
       const dataVars: KeyValuePair[] = Object.entries(rowData).map(([key, value]) => {
         let finalValue = String(value);
         if (Array.isArray(value)) {
-          finalValue = JSON.stringify(value);
+          finalValue = JSON.stringify(value); // Превращаем в ["код1", "код2"]
         }
         return { id: generateId(), key, value: finalValue, enabled: true };
       });
 
       let j = 0;
       let flowJumps = 0;
+
       while (j < totalRequests) {
         if (isCancelledRef.current) break;
         if (flowJumps > MAX_FLOW_JUMPS) {
@@ -392,9 +395,11 @@ export const CollectionRunner: React.FC<CollectionRunnerProps> = ({
               i + 1,
               effectiveIterations
             );
+
             if (preRequestResult) {
               accumulatedLogs = [...accumulatedLogs, ...(preRequestResult.logs || [])];
               runnerVars = mergeChanges(runnerVars, preRequestResult);
+
               if (preRequestResult.error) {
                 accumulatedLogs.push(`[Pre-request error] ${preRequestResult.error}`);
                 const newResult: RunResult = {
@@ -417,6 +422,7 @@ export const CollectionRunner: React.FC<CollectionRunnerProps> = ({
                 skipThisRequest = true;
                 break;
               }
+
               if (preRequestResult.skipped) {
                 accumulatedLogs.push('[Pre-request] Request skipped by script');
                 const newResult: RunResult = {
@@ -445,27 +451,27 @@ export const CollectionRunner: React.FC<CollectionRunnerProps> = ({
           try {
             const processedReq = {
               ...req,
-              url: replaceVariables(req.url, liveVars),
-              headers: req.headers.map(h => ({ ...h, value: replaceVariables(h.value, liveVars) })),
-              queryParams: req.queryParams.map(p => ({ ...p, value: replaceVariables(p.value, liveVars) })),
+              url: replaceSmartVariables(req.url, liveVars, dataVars),
+              headers: req.headers.map(h => ({ ...h, value: replaceSmartVariables(h.value, liveVars, dataVars) })),
+              queryParams: req.queryParams.map(p => ({ ...p, value: replaceSmartVariables(p.value, liveVars, dataVars) })),
               body: {
                 ...req.body,
-                content: replaceVariables(req.body.content, liveVars),
+                content: replaceSmartVariables(req.body.content, liveVars, dataVars),
                 form: req.body.form?.map(f => ({
                   ...f,
-                  key: replaceVariables(f.key, liveVars),
-                  value: replaceVariables(f.value, liveVars),
+                  key: replaceSmartVariables(f.key, liveVars, dataVars),
+                  value: replaceSmartVariables(f.value, liveVars, dataVars),
                 })),
               },
               auth: req.auth ? {
                 ...req.auth,
-                token: req.auth.token ? replaceVariables(req.auth.token, liveVars) : req.auth.token,
-                username: req.auth.username ? replaceVariables(req.auth.username, liveVars) : req.auth.username,
-                password: req.auth.password ? replaceVariables(req.auth.password, liveVars) : req.auth.password,
-                apiKey: req.auth.apiKey ? replaceVariables(req.auth.apiKey, liveVars) : req.auth.apiKey,
-                apiValue: req.auth.apiValue ? replaceVariables(req.auth.apiValue, liveVars) : req.auth.apiValue,
-                accessToken: req.auth.accessToken ? replaceVariables(req.auth.accessToken, liveVars) : req.auth.accessToken,
-                tokenType: req.auth.tokenType ? replaceVariables(req.auth.tokenType, liveVars) : req.auth.tokenType,
+                token: req.auth.token ? replaceSmartVariables(req.auth.token, liveVars, dataVars) : req.auth.token,
+                username: req.auth.username ? replaceSmartVariables(req.auth.username, liveVars, dataVars) : req.auth.username,
+                password: req.auth.password ? replaceSmartVariables(req.auth.password, liveVars, dataVars) : req.auth.password,
+                apiKey: req.auth.apiKey ? replaceSmartVariables(req.auth.apiKey, liveVars, dataVars) : req.auth.apiKey,
+                apiValue: req.auth.apiValue ? replaceSmartVariables(req.auth.apiValue, liveVars, dataVars) : req.auth.apiValue,
+                accessToken: req.auth.accessToken ? replaceSmartVariables(req.auth.accessToken, liveVars, dataVars) : req.auth.accessToken,
+                tokenType: req.auth.tokenType ? replaceSmartVariables(req.auth.tokenType, liveVars, dataVars) : req.auth.tokenType,
               } : req.auth,
             };
 
@@ -473,6 +479,7 @@ export const CollectionRunner: React.FC<CollectionRunnerProps> = ({
             const queryParams = parseKeyValuePairs(processedReq.queryParams);
             const urlSearchParams = new URLSearchParams(url.split('?')[1] || '');
             const pathVariables = processedReq.queryParams.filter((p: any) => p.enabled && p.key);
+            
             pathVariables.forEach(({ key, value }: any) => {
               const placeholder = `:${key}`;
               if (url.includes(placeholder)) {
@@ -481,17 +488,20 @@ export const CollectionRunner: React.FC<CollectionRunnerProps> = ({
                 urlSearchParams.set(key, value);
               }
             });
+
             const queryString = urlSearchParams.toString();
             const baseUrl = url.split('?')[0];
             url = queryString ? `${baseUrl}?${queryString}` : baseUrl;
 
             const headers = parseKeyValuePairs(processedReq.headers);
+
             if (processedReq.auth) {
               const removeH = (name: string) => {
                 const lower = name.toLowerCase();
                 Object.keys(headers).forEach(k => { if (k.toLowerCase() === lower) delete headers[k]; });
               };
               removeH('Authorization');
+              
               if (processedReq.auth.type === 'bearer' && processedReq.auth.token) {
                 headers['Authorization'] = `Bearer ${processedReq.auth.token}`;
               } else if (processedReq.auth.type === 'basic' && processedReq.auth.username) {
@@ -513,12 +523,13 @@ export const CollectionRunner: React.FC<CollectionRunnerProps> = ({
             const authKey = Object.keys(headers).find(k => k.toLowerCase() === 'authorization');
             if (authKey && typeof headers[authKey] === 'string' && headers[authKey].includes('{{')) {
               const before = headers[authKey];
-              headers[authKey] = replaceVariables(headers[authKey], liveVars);
+              headers[authKey] = replaceSmartVariables(headers[authKey], liveVars, dataVars);
               accumulatedLogs.push(`[DEBUG] Fallback resolve Authorization: "${before}" → "${maskSecret(headers[authKey])}"`);
             }
 
             const finalAuthHeader = headers['Authorization'] || headers['authorization'];
             const envToken = liveVars.find(v => v.key === 'token')?.value;
+            
             if (finalAuthHeader) {
               accumulatedLogs.push(`[DEBUG] Authorization header: ${maskSecret(String(finalAuthHeader))}`);
             } else {
@@ -543,8 +554,8 @@ export const CollectionRunner: React.FC<CollectionRunnerProps> = ({
 
             if (processedReq.body.type !== 'none' && ['POST', 'PUT', 'PATCH', 'DELETE'].includes(processedReq.method)) {
               const hasManualCT = Object.keys(headers).some(k => k.toLowerCase() === 'content-type');
+              
               if (processedReq.body.type === 'json' || processedReq.body.type === 'raw') {
-                // ✅ ПРОСТОЙ ПАРСИНГ — умная replaceVariables уже дала валидный JSON
                 try {
                   config.data = JSON.parse(processedReq.body.content);
                 } catch {
@@ -572,10 +583,11 @@ export const CollectionRunner: React.FC<CollectionRunnerProps> = ({
                   const filesToLoad = processedReq.body.form
                     .filter((f: any) => f.enabled && f.key && f.type === 'file' && f.files && f.files.length > 0)
                     .flatMap((f: any) => f.files.map((filePath: string) => ({ fieldKey: f.key, filePath })));
-                  if (filesToLoad.length > 0 && window.electronAPI?.readFiles) {
-                    const result = await window.electronAPI.readFiles(filesToLoad.map((f: any) => f.filePath));
+                  
+                  if (filesToLoad.length > 0 && (window as any).electronAPI?.readFiles) {
+                    const result = await (window as any).electronAPI.readFiles(filesToLoad.map((f: any) => f.filePath));
                     if (result.success && result.files) {
-                      result.files.forEach((file, index) => {
+                      result.files.forEach((file: any, index: number) => {
                         const target = filesToLoad[index];
                         const safeBuffer = file.buffer.buffer.slice(file.buffer.byteOffset, file.buffer.byteOffset + file.buffer.byteLength) as ArrayBuffer;
                         const blob = new Blob([safeBuffer], { type: 'application/octet-stream' });
@@ -612,6 +624,7 @@ export const CollectionRunner: React.FC<CollectionRunnerProps> = ({
 
             let testResult: ScriptExecutionResult | null = null;
             const hasTestScript = req.scripts?.test?.trim() || activeEnv?.globalTestScript?.trim();
+            
             if (hasTestScript) {
               testResult = await runScript(
                 'test',
@@ -659,13 +672,17 @@ export const CollectionRunner: React.FC<CollectionRunnerProps> = ({
               testResults: testResult?.testResults,
               scriptLogs: accumulatedLogs,
             };
+
             setResults(prev => {
               const updated = [...prev, newResult];
               return updated.length > MAX_RESULTS ? updated.slice(-MAX_RESULTS) : updated;
             });
+
             break;
+
           } catch (err: any) {
             if (axios.isCancel(err)) { skipThisRequest = true; break; }
+            
             if (err.response) {
               const httpResponse: HttpResponse = {
                 status: err.response.status,
@@ -675,8 +692,10 @@ export const CollectionRunner: React.FC<CollectionRunnerProps> = ({
                 time: Date.now() - startTime,
                 size: new Blob([JSON.stringify(err.response.data)]).size,
               };
+
               let testResult: ScriptExecutionResult | null = null;
               const hasTestScript = req.scripts?.test?.trim() || activeEnv?.globalTestScript?.trim();
+              
               if (hasTestScript) {
                 testResult = await runScript(
                   'test',
@@ -697,6 +716,7 @@ export const CollectionRunner: React.FC<CollectionRunnerProps> = ({
                   }
                 }
               }
+
               if (testResult?.retry && attempt < MAX_SCRIPT_RETRIES) {
                 attempt++;
                 accumulatedLogs.push(`[Retry] Attempt ${attempt}/${MAX_SCRIPT_RETRIES} after pm.retryRequest() (${httpResponse.status})`);
@@ -708,27 +728,27 @@ export const CollectionRunner: React.FC<CollectionRunnerProps> = ({
 
               const processedReqForError = {
                 ...req,
-                url: replaceVariables(req.url, liveVars),
-                headers: req.headers.map(h => ({ ...h, value: replaceVariables(h.value, liveVars) })),
-                queryParams: req.queryParams.map(p => ({ ...p, value: replaceVariables(p.value, liveVars) })),
+                url: replaceSmartVariables(req.url, liveVars, dataVars),
+                headers: req.headers.map(h => ({ ...h, value: replaceSmartVariables(h.value, liveVars, dataVars) })),
+                queryParams: req.queryParams.map(p => ({ ...p, value: replaceSmartVariables(p.value, liveVars, dataVars) })),
                 body: {
                   ...req.body,
-                  content: replaceVariables(req.body.content, liveVars),
+                  content: replaceSmartVariables(req.body.content, liveVars, dataVars),
                   form: req.body.form?.map(f => ({
                     ...f,
-                    key: replaceVariables(f.key, liveVars),
-                    value: replaceVariables(f.value, liveVars),
+                    key: replaceSmartVariables(f.key, liveVars, dataVars),
+                    value: replaceSmartVariables(f.value, liveVars, dataVars),
                   })),
                 },
                 auth: req.auth ? {
                   ...req.auth,
-                  token: req.auth.token ? replaceVariables(req.auth.token, liveVars) : req.auth.token,
-                  username: req.auth.username ? replaceVariables(req.auth.username, liveVars) : req.auth.username,
-                  password: req.auth.password ? replaceVariables(req.auth.password, liveVars) : req.auth.password,
-                  apiKey: req.auth.apiKey ? replaceVariables(req.auth.apiKey, liveVars) : req.auth.apiKey,
-                  apiValue: req.auth.apiValue ? replaceVariables(req.auth.apiValue, liveVars) : req.auth.apiValue,
-                  accessToken: req.auth.accessToken ? replaceVariables(req.auth.accessToken, liveVars) : req.auth.accessToken,
-                  tokenType: req.auth.tokenType ? replaceVariables(req.auth.tokenType, liveVars) : req.auth.tokenType,
+                  token: req.auth.token ? replaceSmartVariables(req.auth.token, liveVars, dataVars) : req.auth.token,
+                  username: req.auth.username ? replaceSmartVariables(req.auth.username, liveVars, dataVars) : req.auth.username,
+                  password: req.auth.password ? replaceSmartVariables(req.auth.password, liveVars, dataVars) : req.auth.password,
+                  apiKey: req.auth.apiKey ? replaceSmartVariables(req.auth.apiKey, liveVars, dataVars) : req.auth.apiKey,
+                  apiValue: req.auth.apiValue ? replaceSmartVariables(req.auth.apiValue, liveVars, dataVars) : req.auth.apiValue,
+                  accessToken: req.auth.accessToken ? replaceSmartVariables(req.auth.accessToken, liveVars, dataVars) : req.auth.accessToken,
+                  tokenType: req.auth.tokenType ? replaceSmartVariables(req.auth.tokenType, liveVars, dataVars) : req.auth.tokenType,
                 } : req.auth,
               };
 
@@ -736,6 +756,7 @@ export const CollectionRunner: React.FC<CollectionRunnerProps> = ({
               let errorUrl = processedReqForError.url;
               const errorSearchParams = new URLSearchParams(errorUrl.split('?')[1] || '');
               const errorPathVars = processedReqForError.queryParams.filter((p: any) => p.enabled && p.key);
+              
               errorPathVars.forEach(({ key, value }: any) => {
                 const placeholder = `:${key}`;
                 if (errorUrl.includes(placeholder)) {
@@ -744,6 +765,7 @@ export const CollectionRunner: React.FC<CollectionRunnerProps> = ({
                   errorSearchParams.set(key, value);
                 }
               });
+
               const errorQueryString = errorSearchParams.toString();
               const errorBaseUrl = errorUrl.split('?')[0];
               errorUrl = errorQueryString ? `${errorBaseUrl}?${errorQueryString}` : errorBaseUrl;
@@ -771,6 +793,7 @@ export const CollectionRunner: React.FC<CollectionRunnerProps> = ({
                 testResults: testResult?.testResults,
                 scriptLogs: accumulatedLogs,
               };
+
               setResults(prev => {
                 const updated = [...prev, newResult];
                 return updated.length > MAX_RESULTS ? updated.slice(-MAX_RESULTS) : updated;
@@ -780,27 +803,27 @@ export const CollectionRunner: React.FC<CollectionRunnerProps> = ({
 
             const processedReqForError = {
               ...req,
-              url: replaceVariables(req.url, liveVars),
-              headers: req.headers.map(h => ({ ...h, value: replaceVariables(h.value, liveVars) })),
-              queryParams: req.queryParams.map(p => ({ ...p, value: replaceVariables(p.value, liveVars) })),
+              url: replaceSmartVariables(req.url, liveVars, dataVars),
+              headers: req.headers.map(h => ({ ...h, value: replaceSmartVariables(h.value, liveVars, dataVars) })),
+              queryParams: req.queryParams.map(p => ({ ...p, value: replaceSmartVariables(p.value, liveVars, dataVars) })),
               body: {
                 ...req.body,
-                content: replaceVariables(req.body.content, liveVars),
+                content: replaceSmartVariables(req.body.content, liveVars, dataVars),
                 form: req.body.form?.map(f => ({
                   ...f,
-                  key: replaceVariables(f.key, liveVars),
-                  value: replaceVariables(f.value, liveVars),
+                  key: replaceSmartVariables(f.key, liveVars, dataVars),
+                  value: replaceSmartVariables(f.value, liveVars, dataVars),
                 })),
               },
               auth: req.auth ? {
                 ...req.auth,
-                token: req.auth.token ? replaceVariables(req.auth.token, liveVars) : req.auth.token,
-                username: req.auth.username ? replaceVariables(req.auth.username, liveVars) : req.auth.username,
-                password: req.auth.password ? replaceVariables(req.auth.password, liveVars) : req.auth.password,
-                apiKey: req.auth.apiKey ? replaceVariables(req.auth.apiKey, liveVars) : req.auth.apiKey,
-                apiValue: req.auth.apiValue ? replaceVariables(req.auth.apiValue, liveVars) : req.auth.apiValue,
-                accessToken: req.auth.accessToken ? replaceVariables(req.auth.accessToken, liveVars) : req.auth.accessToken,
-                tokenType: req.auth.tokenType ? replaceVariables(req.auth.tokenType, liveVars) : req.auth.tokenType,
+                token: req.auth.token ? replaceSmartVariables(req.auth.token, liveVars, dataVars) : req.auth.token,
+                username: req.auth.username ? replaceSmartVariables(req.auth.username, liveVars, dataVars) : req.auth.username,
+                password: req.auth.password ? replaceSmartVariables(req.auth.password, liveVars, dataVars) : req.auth.password,
+                apiKey: req.auth.apiKey ? replaceSmartVariables(req.auth.apiKey, liveVars, dataVars) : req.auth.apiKey,
+                apiValue: req.auth.apiValue ? replaceSmartVariables(req.auth.apiValue, liveVars, dataVars) : req.auth.apiValue,
+                accessToken: req.auth.accessToken ? replaceSmartVariables(req.auth.accessToken, liveVars, dataVars) : req.auth.accessToken,
+                tokenType: req.auth.tokenType ? replaceSmartVariables(req.auth.tokenType, liveVars, dataVars) : req.auth.tokenType,
               } : req.auth,
             };
 
@@ -826,6 +849,7 @@ export const CollectionRunner: React.FC<CollectionRunnerProps> = ({
               requestBody: processedReqForError.body.content,
               scriptLogs: accumulatedLogs,
             };
+
             setResults(prev => {
               const updated = [...prev, newResult];
               return updated.length > MAX_RESULTS ? updated.slice(-MAX_RESULTS) : updated;
@@ -1057,7 +1081,6 @@ export const CollectionRunner: React.FC<CollectionRunnerProps> = ({
           </div>
         </div>
       </div>
-
       {selectedError && (
         <ErrorDetailModal
           result={selectedError}
@@ -1107,7 +1130,7 @@ const ErrorDetailModal: React.FC<ErrorDetailModalProps> = ({ result, onClose, co
   };
 
   const hasScripts = (result.scriptLogs && result.scriptLogs.length > 0) ||
-    (result.testResults && result.testResults.length > 0);
+                     (result.testResults && result.testResults.length > 0);
 
   return (
     <div className="fixed inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center z-[300] p-4 animate-scale-in">

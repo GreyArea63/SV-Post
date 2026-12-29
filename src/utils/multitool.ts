@@ -108,7 +108,7 @@ export function processLines(lines: string[], options: MultitoolOptions): Multit
 
   // 3. Экранирование двойных кавычек: " → \"
   if (options.escapeDouble) {
-    workingLines = workingLines.map(line => line.replace(/"/g, '\"'));
+    workingLines = workingLines.map(line => line.replace(/"/g, '\\"'));
   }
 
   // 4. Обернуть в кавычки
