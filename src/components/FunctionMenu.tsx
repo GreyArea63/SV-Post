@@ -1,5 +1,6 @@
-import { useState, useRef, useEffect, useMemo } from 'react';
+import { useState, useRef, useEffect, useMemo, memo } from 'react';
 import { Download, Upload, X, Settings, Trash2, Database, FileJson, Menu, Terminal, Sparkles } from 'lucide-react';
+import { SnowflakeIcon } from './Snowfall';
 import { Collection, Environment, KeyValuePair } from '../types';
 import {
   detectPostmanFileType,
@@ -19,6 +20,8 @@ interface FunctionMenuProps {
   onClearAll?: () => void;
   onImportCurl: () => void;
   onOpenMultitool: () => void;
+  snowEnabled: boolean;
+  onToggleSnow: () => void;
 }
 
 interface Notification {
@@ -33,7 +36,39 @@ interface MenuItem {
   onClick: () => void;
   disabled?: boolean;
   danger?: boolean;
+  toggle?: boolean;
 }
+
+// ============================================================
+// ТУМБЛЕР (toggle switch)
+// ============================================================
+const ToggleSwitch = memo(({
+  checked,
+  onChange,
+  label,
+}: {
+  checked: boolean;
+  onChange: (next: boolean) => void;
+  label?: string;
+}) => (
+  <button
+    type="button"
+    role="switch"
+    aria-checked={checked}
+    aria-label={label}
+    onClick={(e) => { e.stopPropagation(); onChange(!checked); }}
+    className={`relative inline-flex items-center w-[34px] h-[18px] rounded-full transition-colors duration-200 flex-shrink-0 ${
+      checked ? 'bg-indigo-500' : 'bg-[#3a3a3a]'
+    }`}
+  >
+    <span
+      className={`inline-block w-[14px] h-[14px] bg-white rounded-full shadow transform transition-transform duration-200 ${
+        checked ? 'translate-x-[17px]' : 'translate-x-[2px]'
+      }`}
+    />
+  </button>
+));
+ToggleSwitch.displayName = 'ToggleSwitch';
 
 export const FunctionMenu: React.FC<FunctionMenuProps> = ({
   onImport,
@@ -45,6 +80,8 @@ export const FunctionMenu: React.FC<FunctionMenuProps> = ({
   onClearAll,
   onImportCurl,
   onOpenMultitool,
+  snowEnabled,
+  onToggleSnow,
 }) => {
   const [isOpen, setIsOpen] = useState(false);
   const [notification, setNotification] = useState<Notification | null>(null);
@@ -84,21 +121,16 @@ export const FunctionMenu: React.FC<FunctionMenuProps> = ({
   const handleFileChange = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     if (!file) return;
-
     try {
       const text = await file.text();
       const data = JSON.parse(text);
-
+      
       // ✅ 1. Проверка на родной формат SV-Post (environments)
       if (data.type === 'sv-post-environments' && Array.isArray(data.environments)) {
-        // Импортируем окружения
         const envs: Environment[] = data.environments;
         const globals: KeyValuePair[] = data.globalVariables || [];
-
-        // Note: FunctionMenu не имеет пропсов для сохранения env, 
-        // поэтому здесь мы вынуждены кинуть событие или использовать storage напрямую
+        
         const currentEnvs = await storage.getEnvironments();
-        // Простой мердж по именам
         const mergedEnvs = [...currentEnvs];
         envs.forEach(newEnv => {
           const idx = mergedEnvs.findIndex(e => e.name === newEnv.name);
@@ -106,7 +138,7 @@ export const FunctionMenu: React.FC<FunctionMenuProps> = ({
           else mergedEnvs.push(newEnv);
         });
         await storage.saveEnvironments(mergedEnvs);
-
+        
         if (globals.length > 0) {
           const currentGlobals = await storage.getGlobalVariables();
           const mergedGlobals = [...currentGlobals];
@@ -117,9 +149,7 @@ export const FunctionMenu: React.FC<FunctionMenuProps> = ({
           });
           await storage.saveGlobalVariables(mergedGlobals);
         }
-
         showNotification('success', `Импортировано окружений: ${envs.length}`);
-        // Перезагрузка страницы для подтягивания новых данных в App
         setTimeout(() => window.location.reload(), 1000);
         return;
       }
@@ -129,7 +159,7 @@ export const FunctionMenu: React.FC<FunctionMenuProps> = ({
       if (fileType === 'environment' || fileType === 'globals') {
         const currentEnvs = await storage.getEnvironments();
         const currentGlobals = await storage.getGlobalVariables();
-
+        
         if (fileType === 'environment') {
           const importedEnv = convertPostmanEnvToApp(data);
           const idx = currentEnvs.findIndex(e => e.name === importedEnv.name);
@@ -153,7 +183,6 @@ export const FunctionMenu: React.FC<FunctionMenuProps> = ({
 
       // ✅ 3. Импорт коллекций (существующая логика)
       let importedCollections: Collection[] = [];
-
       if (fileType === 'collection') {
         importedCollections = [convertPostmanCollectionToApp(data)];
       } else if (data.collections && Array.isArray(data.collections)) {
@@ -262,6 +291,18 @@ export const FunctionMenu: React.FC<FunctionMenuProps> = ({
       ]
     },
     {
+      title: 'Оформление',
+      items: [
+        {
+          icon: <SnowflakeIcon size={14} />,
+          label: 'Снегопад',
+          description: snowEnabled ? 'Включён' : 'Выключен',
+          onClick: () => onToggleSnow(),
+          toggle: true,
+        },
+      ]
+    },
+    {
       title: 'Очистка',
       items: [
         {
@@ -280,22 +321,36 @@ export const FunctionMenu: React.FC<FunctionMenuProps> = ({
         },
       ]
     }
-  ], [collections.length, handleImportClick, handleExportClick, handleShowStorageInfo, handleClearHistory, handleClearAll, onOpenJsonBuilder, onOpenEnvManager, onImportCurl, onOpenMultitool]);
+  ], [
+    collections.length, 
+    handleImportClick, 
+    handleExportClick, 
+    handleShowStorageInfo, 
+    handleClearHistory, 
+    handleClearAll, 
+    onOpenJsonBuilder, 
+    onOpenEnvManager, 
+    onImportCurl, 
+    onOpenMultitool, 
+    snowEnabled, 
+    onToggleSnow
+  ]);
 
   return (
     <div className="relative" ref={menuRef}>
       <button
         onClick={() => setIsOpen(!isOpen)}
-        className={`flex items-center gap-1.5 px-2 py-1.5 rounded text-xs transition-all ${isOpen
-          ? 'bg-indigo-500/20 text-indigo-400 border border-indigo-500/30'
-          : 'bg-[#2d2d2d] hover:bg-[#3d3d3d] text-gray-300 border border-[rgba(255,255,255,0.08)]'
-          }`}
+        className={`flex items-center gap-1.5 px-2 py-1.5 rounded text-xs transition-all ${
+          isOpen 
+            ? 'bg-indigo-500/20 text-indigo-400 border border-indigo-500/30' 
+            : 'bg-[#2d2d2d] hover:bg-[#3d3d3d] text-gray-300 border border-[rgba(255,255,255,0.08)]'
+        }`}
         aria-label="Открыть меню функций"
       >
         <Menu size={12} />
         <span>Функции</span>
       </button>
-
+      
       {isOpen && (
         <div className="absolute top-full left-0 mt-1 w-64 bg-[#1e1e1e] border border-[rgba(255,255,255,0.08)] rounded-lg shadow-2xl z-50 overflow-hidden animate-scale-in">
           {menuSections.map((section, sIdx) => (
@@ -303,34 +358,53 @@ export const FunctionMenu: React.FC<FunctionMenuProps> = ({
               <div className="px-3 py-1.5 text-[9px] font-semibold text-gray-500 uppercase tracking-wider">
                 {section.title}
               </div>
-              {section.items.map((item, iIdx) => (
-                <button
-                  key={iIdx}
-                  onClick={item.onClick}
-                  disabled={item.disabled}
-                  className={`w-full flex items-center gap-2 px-3 py-2 transition-all text-left ${item.disabled
+              {section.items.map((item, iIdx) => {
+                const rowClass = `w-full flex items-center gap-2 px-3 py-2 transition-all text-left ${
+                  item.disabled
                     ? 'opacity-40 cursor-not-allowed'
                     : item.danger
-                      ? 'hover:bg-red-500/10 text-red-400'
-                      : 'hover:bg-white/5 text-gray-300'
-                    }`}
-                >
-                  <div className={`flex-shrink-0 ${item.danger ? 'text-red-400' : 'text-indigo-400'}`}>
-                    {item.icon}
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <div className="text-xs font-medium">{item.label}</div>
-                    <div className={`text-[10px] ${item.danger ? 'text-red-400/60' : 'text-gray-500'}`}>
-                      {item.description}
+                      ? 'hover:bg-red-500/10 text-red-400 cursor-pointer'
+                      : 'hover:bg-white/5 text-gray-300 cursor-pointer'
+                }`;
+                
+                return (
+                  <div
+                    key={iIdx}
+                    role="button"
+                    tabIndex={item.disabled ? -1 : 0}
+                    onClick={item.disabled ? undefined : item.onClick}
+                    onKeyDown={(e) => {
+                      if (!item.disabled && (e.key === 'Enter' || e.key === ' ')) {
+                        e.preventDefault();
+                        item.onClick();
+                      }
+                    }}
+                    className={rowClass}
+                  >
+                    <div className={`flex-shrink-0 ${item.danger ? 'text-red-400' : 'text-indigo-400'}`}>
+                      {item.icon}
                     </div>
+                    <div className="flex-1 min-w-0">
+                      <div className="text-xs font-medium">{item.label}</div>
+                      <div className={`text-[10px] ${item.danger ? 'text-red-400/60' : 'text-gray-500'}`}>
+                        {item.description}
+                      </div>
+                    </div>
+                    {item.toggle && (
+                      <ToggleSwitch
+                        checked={snowEnabled}
+                        onChange={() => onToggleSnow()}
+                        label="Снегопад"
+                      />
+                    )}
                   </div>
-                </button>
-              ))}
+                );
+              })}
             </div>
           ))}
         </div>
       )}
-
+      
       <input
         ref={fileInputRef}
         type="file"
@@ -338,12 +412,13 @@ export const FunctionMenu: React.FC<FunctionMenuProps> = ({
         onChange={handleFileChange}
         className="hidden"
       />
-
+      
       {notification && (
-        <div className={`fixed top-16 left-1/2 transform -translate-x-1/2 px-4 py-2 rounded-lg shadow-lg z-[100] flex items-center gap-2 animate-fade-in bg-[#1e1e1e] border ${notification.type === 'success' ? 'border-emerald-500/30 text-emerald-400' :
+        <div className={`fixed top-16 left-1/2 transform -translate-x-1/2 px-4 py-2 rounded-lg shadow-lg z-[100] flex items-center gap-2 animate-fade-in bg-[#1e1e1e] border ${
+          notification.type === 'success' ? 'border-emerald-500/30 text-emerald-400' :
           notification.type === 'error' ? 'border-red-500/30 text-red-400' :
-            'border-blue-500/30 text-blue-400'
-          }`}>
+          'border-blue-500/30 text-blue-400'
+        }`}>
           <span className="text-xs">{notification.message}</span>
           <button onClick={() => setNotification(null)} className="hover:opacity-70" aria-label="Закрыть уведомление">
             <X size={12} />

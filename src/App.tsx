@@ -15,6 +15,7 @@ import { UpdateNotification } from './components/UpdateNotification';
 import { ImportCurlModal } from './components/ImportCurlModal';
 import { MultitoolModal } from './components/MultitoolModal';
 import { MoveRequestModal } from './components/MoveRequestModal'; // 1. Импортируем модалку
+import Snowfall from './components/Snowfall';
 import {
   HttpRequest,
   HttpResponse,
@@ -459,6 +460,8 @@ const HeaderBar = memo(({
   onClearAll,
   onImportCurl,
   onOpenMultitool,
+  snowEnabled,
+  onToggleSnow,
 }: {
   activeEnvId: string | null;
   environments: Environment[];
@@ -472,6 +475,8 @@ const HeaderBar = memo(({
   onClearAll: () => void;
   onImportCurl: () => void;
   onOpenMultitool: () => void;
+  snowEnabled: boolean;
+  onToggleSnow: () => void;
 }) => (
   <div className="h-8 bg-[#1e1e1e] border-b border-[rgba(255,255,255,0.08)] flex items-center px-3 gap-2 shrink-0">
     <FunctionMenu
@@ -484,6 +489,8 @@ const HeaderBar = memo(({
       onClearAll={onClearAll}
       onImportCurl={onImportCurl}
       onOpenMultitool={onOpenMultitool}
+      snowEnabled={snowEnabled}
+      onToggleSnow={onToggleSnow}
     />
     <div className="h-4 w-px bg-[rgba(255,255,255,0.1)]" />
     <h1 className="text-sm font-bold text-gray-200">SV-Post</h1>
@@ -510,7 +517,7 @@ const HeaderBar = memo(({
         title="Менеджер окружений"
       >
         <svg className="w-3 h-3 text-gray-300" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.06 6 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
         </svg>
       </button>
@@ -550,7 +557,7 @@ function App() {
   const [showDbErrorModal, setShowDbErrorModal] = useState(false);
   const [lastScriptResult, setLastScriptResult] = useState<ScriptExecutionResult | null>(null);
   const [isInitialized, setIsInitialized] = useState(false);
-
+  
   // 2. Добавляем стейт для модалки перемещения
   const [movingRequest, setMovingRequest] = useState<{
     collectionId: string;
@@ -558,7 +565,7 @@ function App() {
     folderId: string | null;
     requestName: string;
   } | null>(null);
-
+  
   const containerRef = useRef<HTMLDivElement>(null);
 
   // 🔥 СТЕЙТ ДЛЯ ЛИМИТА ВКЛАДОК
@@ -572,7 +579,7 @@ function App() {
   }, [maxTabs]);
 
   const activeTab = useMemo(() => tabs.find(tab => tab.id === activeTabId), [tabs, activeTabId]);
-
+  
   const unsavedTabIds = useMemo(() => {
     const set = new Set<string>();
     tabs.forEach(tab => {
@@ -590,6 +597,24 @@ function App() {
   const removeToast = useCallback((id: string) => {
     setToasts(prev => prev.filter(t => t.id !== id));
   }, []);
+
+  // ❄️ СТЕЙТ ДЛЯ СНЕГОПАДА
+  const [snowEnabled, setSnowEnabled] = useState<boolean>(() => {
+    const saved = localStorage.getItem('sv-post-snow');
+    return saved !== null ? saved === '1' : true;
+  });
+
+  useEffect(() => {
+    localStorage.setItem('sv-post-snow', snowEnabled ? '1' : '0');
+  }, [snowEnabled]);
+
+  const handleToggleSnow = useCallback(() => {
+    setSnowEnabled(prev => {
+      const next = !prev;
+      showToast('info', next ? 'Снегопад включён ❄️' : 'Снегопад выключен');
+      return next;
+    });
+  }, [showToast]);
 
   useEffect(() => {
     if (isInitialized) return;
@@ -710,6 +735,7 @@ function App() {
       if (overrides.envUnset.has(v.key)) return false;
       return true;
     });
+
     if (overrides) {
       Object.entries(overrides.globals).forEach(([key, value]) => {
         if (!withOverrides.find(v => v.key === key) && !overrides.globalsUnset.has(key)) {
@@ -722,6 +748,7 @@ function App() {
         }
       });
     }
+
     const allVariables = withOverrides;
     return {
       ...request,
@@ -739,15 +766,15 @@ function App() {
       },
       auth: request.auth
         ? {
-          ...request.auth,
-          token: request.auth.token ? replaceVariables(request.auth.token, allVariables) : request.auth.token,
-          username: request.auth.username ? replaceVariables(request.auth.username, allVariables) : request.auth.username,
-          password: request.auth.password ? replaceVariables(request.auth.password, allVariables) : request.auth.password,
-          apiKey: request.auth.apiKey ? replaceVariables(request.auth.apiKey, allVariables) : request.auth.apiKey,
-          apiValue: request.auth.apiValue ? replaceVariables(request.auth.apiValue, allVariables) : request.auth.apiValue,
-          accessToken: request.auth.accessToken ? replaceVariables(request.auth.accessToken, allVariables) : request.auth.accessToken,
-          tokenType: request.auth.tokenType ? replaceVariables(request.auth.tokenType, allVariables) : request.auth.tokenType,
-        }
+            ...request.auth,
+            token: request.auth.token ? replaceVariables(request.auth.token, allVariables) : request.auth.token,
+            username: request.auth.username ? replaceVariables(request.auth.username, allVariables) : request.auth.username,
+            password: request.auth.password ? replaceVariables(request.auth.password, allVariables) : request.auth.password,
+            apiKey: request.auth.apiKey ? replaceVariables(request.auth.apiKey, allVariables) : request.auth.apiKey,
+            apiValue: request.auth.apiValue ? replaceVariables(request.auth.apiValue, allVariables) : request.auth.apiValue,
+            accessToken: request.auth.accessToken ? replaceVariables(request.auth.accessToken, allVariables) : request.auth.accessToken,
+            tokenType: request.auth.tokenType ? replaceVariables(request.auth.tokenType, allVariables) : request.auth.tokenType,
+          }
         : request.auth,
     };
   }, [getActiveEnvironment, globalVariables]);
@@ -767,12 +794,14 @@ function App() {
       }
     }
     if (!finalScript || !finalScript.trim()) return null;
+
     const envVars = env?.variables.filter((v) => v.enabled) || [];
     const globals = globalVariables.filter((v) => v.enabled);
     const requestHeaders: Record<string, string> = {};
     httpRequest.headers.filter((h) => h.enabled && h.key).forEach((h) => {
       requestHeaders[h.key] = replaceVariables(h.value, [...globals, ...envVars]);
     });
+
     const context = createScriptContext(
       {
         ...httpRequest,
@@ -788,7 +817,7 @@ function App() {
     context.request.headers = requestHeaders;
     const runner = new ScriptRunner(context);
     const processedScript = replaceVariablesInScript(finalScript, [...globals, ...envVars]);
-    return await runner.runScript(processedScript, httpResponse || undefined);
+    return await runner.runScript(processedScript, httpResponse || undefined); 
   }, [getActiveEnvironment, globalVariables]);
 
   const applyScriptChanges = useCallback(async (result: ScriptExecutionResult) => {
@@ -818,6 +847,7 @@ function App() {
         showToast('info', 'pm.environment.set проигнорирован: нет активного окружения');
       }
     }
+
     if (result.globalsChanges.length > 0) {
       const updatedGlobals = [...globalVariables];
       result.globalsChanges.forEach((change) => {
@@ -879,9 +909,11 @@ function App() {
     if (!activeTab) return;
     let overrides = emptyOverrides();
     let accumulatedLogs: string[] = [];
+    
     setTabs(prevTabs => prevTabs.map(tab =>
       tab.id === activeTabId ? { ...tab, loading: true, error: null, response: null } : tab
     ));
+
     let attempt = 0;
     while (attempt <= MAX_REQUEST_RETRIES) {
       let preRequestResult: ScriptExecutionResult | null = null;
@@ -895,6 +927,7 @@ function App() {
         if (preRequestResult) {
           accumulatedLogs = [...accumulatedLogs, ...(preRequestResult.logs || [])];
           overrides = mergeScriptChanges(overrides, preRequestResult);
+          
           if (preRequestResult.error) {
             showToast('error', `Pre-request script error: ${preRequestResult.error}`);
             setTabs(prevTabs => prevTabs.map(tab =>
@@ -919,6 +952,7 @@ function App() {
           }
         }
       }
+
       try {
         const processedRequest = processRequest(activeTab.request, overrides);
         let url = processedRequest.url;
@@ -927,6 +961,7 @@ function App() {
         Object.entries(queryParams).forEach(([key, value]) => {
           urlSearchParams.set(key, value);
         });
+
         const headers = parseKeyValuePairs(processedRequest.headers);
         if (processedRequest.auth) {
           removeHeaderCaseInsensitive(headers, 'Authorization');
@@ -945,9 +980,11 @@ function App() {
             headers['Authorization'] = `${processedRequest.auth.tokenType || 'Bearer'} ${processedRequest.auth.accessToken}`;
           }
         }
+
         const queryString = urlSearchParams.toString();
         const baseUrl = url.split('?')[0];
         url = queryString ? `${baseUrl}?${queryString}` : baseUrl;
+
         const startTime = Date.now();
         const requestSettings = activeTab.request.settings || {};
         const config: any = {
@@ -958,6 +995,7 @@ function App() {
           maxRedirects: requestSettings.followRedirects === false ? 0 : 5,
           withCredentials: requestSettings.sendCookies !== false,
         };
+
         if (requestSettings.userAgent) {
           headers['User-Agent'] = requestSettings.userAgent;
         }
@@ -977,9 +1015,11 @@ function App() {
             console.warn('[Proxy] Неверный URL прокси:', requestSettings.proxy);
           }
         }
+
         const hasManualContentType = Object.keys(headers).some(
           k => k.toLowerCase() === 'content-type'
         );
+
         if (processedRequest.body.type !== 'none' && ['POST', 'PUT', 'PATCH', 'DELETE'].includes(processedRequest.method)) {
           switch (processedRequest.body.type) {
             case 'json':
@@ -1024,10 +1064,11 @@ function App() {
                 const filesToLoad = processedRequest.body.form
                   .filter(field => field.enabled && field.key && (field as any).type === 'file' && (field as any).files && (field as any).files.length > 0)
                   .flatMap(field => (field as any).files.map((filePath: string) => ({ fieldKey: field.key, filePath })));
-                if (filesToLoad.length > 0 && window.electronAPI?.readFiles) {
-                  const result = await window.electronAPI.readFiles(filesToLoad.map((f: any) => f.filePath));
+                
+                if (filesToLoad.length > 0 && (window as any).electronAPI?.readFiles) {
+                  const result = await (window as any).electronAPI.readFiles(filesToLoad.map((f: any) => f.filePath));
                   if (result.success && result.files) {
-                    result.files.forEach((file, index) => {
+                    result.files.forEach((file: any, index: number) => {
                       const target = filesToLoad[index];
                       // ✅ Приводим тип буфера к ArrayBuffer
                       const safeBuffer = file.buffer.buffer.slice(file.buffer.byteOffset, file.buffer.byteOffset + file.buffer.byteLength) as ArrayBuffer;
@@ -1064,9 +1105,11 @@ function App() {
               break;
           }
         }
+
         config.headers = headers;
         const axiosResponse = await axios(config);
         const endTime = Date.now();
+        
         const httpResponse: HttpResponse = {
           status: axiosResponse.status,
           statusText: axiosResponse.statusText,
@@ -1075,6 +1118,7 @@ function App() {
           time: endTime - startTime,
           size: new Blob([JSON.stringify(axiosResponse.data)]).size,
         };
+
         let testResult: ScriptExecutionResult | null = null;
         if (activeTab.request.scripts?.test || getActiveEnvironment()?.globalTestScript?.trim()) {
           testResult = await executeScript('test', activeTab.request.scripts?.test || '', activeTab.request, httpResponse);
@@ -1083,6 +1127,7 @@ function App() {
             overrides = mergeScriptChanges(overrides, testResult);
           }
         }
+
         if (testResult?.retry && attempt < MAX_REQUEST_RETRIES) {
           attempt++;
           console.log(`[Retry] Попытка ${attempt}/${MAX_REQUEST_RETRIES} после pm.retryRequest()`);
@@ -1090,6 +1135,7 @@ function App() {
           await delay(150);
           continue;
         }
+
         setTabs(prevTabs => prevTabs.map(tab =>
           tab.id === activeTabId ? {
             ...tab,
@@ -1100,6 +1146,7 @@ function App() {
             scriptLogs: accumulatedLogs,
           } : tab
         ));
+
         const historyItem: HistoryItem = {
           id: generateId(),
           request: activeTab.request,
@@ -1109,12 +1156,14 @@ function App() {
         const newHistory = [historyItem, ...history].slice(0, MAX_HISTORY);
         setHistory(newHistory);
         await storage.saveHistory(newHistory);
+
         if (testResult) {
           await applyScriptChanges(testResult);
         }
         if (preRequestResult) {
           await applyScriptChanges(preRequestResult);
         }
+
         if (testResult && testResult.testResults.length > 0) {
           const passed = testResult.testResults.filter((t) => t.passed).length;
           const total = testResult.testResults.length;
@@ -1141,6 +1190,7 @@ function App() {
             time: endTime - startTime,
             size: new Blob([JSON.stringify(err.response.data)]).size,
           };
+
           let testResult: ScriptExecutionResult | null = null;
           if (activeTab.request.scripts?.test || getActiveEnvironment()?.globalTestScript?.trim()) {
             testResult = await executeScript('test', activeTab.request.scripts?.test || '', activeTab.request, httpResponse);
@@ -1149,6 +1199,7 @@ function App() {
               overrides = mergeScriptChanges(overrides, testResult);
             }
           }
+
           if (testResult?.retry && attempt < MAX_REQUEST_RETRIES) {
             attempt++;
             console.log(`[Retry] Попытка ${attempt}/${MAX_REQUEST_RETRIES} после pm.retryRequest() (ошибка ${httpResponse.status})`);
@@ -1156,6 +1207,7 @@ function App() {
             await delay(150);
             continue;
           }
+
           setTabs(prevTabs => prevTabs.map(tab =>
             tab.id === activeTabId ? {
               ...tab,
@@ -1166,6 +1218,7 @@ function App() {
               scriptLogs: accumulatedLogs,
             } : tab
           ));
+
           if (testResult) {
             await applyScriptChanges(testResult);
           }
@@ -1374,7 +1427,7 @@ function App() {
   }, [showSaveConfirm, performTabClose]);
 
   const handleAddCollection = useCallback(() => { setShowNewCollectionModal(true); }, []);
-
+  
   const handleCreateCollection = useCallback(async (name: string) => {
     const newCollection: Collection = {
       id: generateId(),
@@ -1487,6 +1540,7 @@ function App() {
     if (!sourceCollection) return;
     let request: HttpRequest | null = null;
     let updatedSourceCollection: Collection = sourceCollection;
+    
     if (sourceFolderId === null) {
       request = sourceCollection.requests.find(r => r.id === requestId) || null;
       if (request) {
@@ -1504,10 +1558,12 @@ function App() {
         updatedSourceCollection = { ...sourceCollection, folders: newFolders };
       }
     }
+    
     if (!request) return;
     if (sourceCollectionId === targetCollectionId && sourceFolderId === targetFolderId) {
       return;
     }
+
     const newRequest: HttpRequest = { ...request, id: generateId() };
     if (sourceCollectionId === targetCollectionId) {
       const updatedTargetCollection: Collection = {
@@ -1527,6 +1583,7 @@ function App() {
       showToast('success', `Запрос "${request.name}" перемещён`);
       return;
     }
+
     const targetCollection = collections.find(c => c.id === targetCollectionId);
     if (!targetCollection) return;
     const updatedTargetCollection: Collection = {
@@ -1553,11 +1610,9 @@ function App() {
     // Находим запрос, чтобы показать его имя в модалке
     const collection = collections.find(c => c.id === collectionId);
     if (!collection) return;
-    
     let request = folderId 
       ? findFolderById(collection.folders, folderId)?.requests.find(r => r.id === requestId)
       : collection.requests.find(r => r.id === requestId);
-      
     if (request) {
       setMovingRequest({
         collectionId,
@@ -1657,11 +1712,13 @@ function App() {
       original = collection.requests.find(r => r.id === requestId);
     }
     if (!original) return;
+    
     const duplicate: HttpRequest = {
       ...original,
       id: generateId(),
       name: `${original.name} (copy)`,
     };
+    
     const updatedCollections = collections.map(c => {
       if (c.id !== collectionId) return c;
       if (folderId) {
@@ -1724,13 +1781,13 @@ function App() {
       setTabs(prevTabs => prevTabs.map(tab =>
         tab.id === activeTabId
           ? {
-            ...tab,
-            request: { ...request! },
-            savedSnapshot: createSnapshot(request!),
-            collectionId,
-            response: null,
-            error: null,
-          }
+              ...tab,
+              request: { ...request! },
+              savedSnapshot: createSnapshot(request!),
+              collectionId,
+              response: null,
+              error: null,
+            }
           : tab
       ));
       showToast('info', `Загружен запрос: ${request.name}`);
@@ -1875,6 +1932,7 @@ function App() {
     try {
       const collection = collections.find(c => c.id === collectionId);
       if (!collection) throw new Error('Коллекция не найдена');
+      
       let existingRequest: HttpRequest | undefined;
       let existingFolderId: string | null = null;
       existingRequest = collection.requests.find(r => r.id === request.id);
@@ -1894,6 +1952,7 @@ function App() {
           existingFolderId = found.folderId;
         }
       }
+
       let updatedCollection: Collection;
       if (existingRequest) {
         const updatedRequest = { ...request, name: requestName };
@@ -1937,11 +1996,13 @@ function App() {
           };
         }
       }
+
       const updatedCollections = collections.map(c =>
         c.id === collectionId ? updatedCollection : c
       );
       setCollections(updatedCollections);
       await storage.saveCollections(updatedCollections);
+      
       const savedRequest = existingRequest
         ? { ...request, name: requestName }
         : { ...request, id: generateId(), name: requestName };
@@ -2023,13 +2084,13 @@ function App() {
       setTabs(prevTabs => prevTabs.map(tab =>
         tab.id === activeTabId
           ? {
-            ...tab,
-            request,
-            savedSnapshot: createSnapshot(request),
-            response: null,
-            error: null,
-            collectionId: undefined,
-          }
+              ...tab,
+              request,
+              savedSnapshot: createSnapshot(request),
+              response: null,
+              error: null,
+              collectionId: undefined,
+            }
           : tab
       ));
       showToast('success', `Импортирован запрос: ${request.method} ${request.url}`);
@@ -2121,6 +2182,8 @@ function App() {
         onClearAll={handleClearAll}
         onImportCurl={() => setShowImportCurl(true)}
         onOpenMultitool={() => setShowMultitool(true)}
+        snowEnabled={snowEnabled}
+        onToggleSnow={handleToggleSnow}
       />
       <div className="flex-1 flex overflow-hidden">
         <Sidebar
@@ -2292,6 +2355,7 @@ function App() {
       )}
       <ToastContainer toasts={toasts} onRemove={removeToast} />
       <UpdateNotification />
+      <Snowfall count={70} speed={1} zIndex={100} enabled={snowEnabled} />
     </div>
   );
 }
